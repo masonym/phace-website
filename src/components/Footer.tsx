@@ -92,6 +92,7 @@ export function Footer() {
               <li><Link href="/about" className="hover:text-accent">ABOUT</Link></li>
               <li><Link href="/treatments" className="hover:text-accent">TREATMENTS</Link></li>
               <li><Link href="/store" className="hover:text-accent">SHOP</Link></li>
+              <li><Link href="/phace-collection" className="hover:text-accent">PHACE COLLECTION</Link></li>
               <li><Link href="/contact" className="hover:text-accent">CONTACT</Link></li>
               <li><Link href="/faq" className="hover:text-accent">FAQ</Link></li>
               <li><Link href="/book" className="hover:text-accent font-medium">BOOK NOW</Link></li>

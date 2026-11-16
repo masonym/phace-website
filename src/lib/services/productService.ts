@@ -256,6 +256,27 @@ export class ProductService {
         }
     }
 
+    /**
+     * Name and lowest fixed price for each of the given items, in one request.
+     * Items that are missing or deleted in Square are left out of the result.
+     */
+    static async getItemSummaries(itemIds: string[]): Promise<Map<string, { name: string; priceCents: number | null }>> {
+        const result = await client.catalog.batchGet({ objectIds: itemIds });
+        const summaries = new Map<string, { name: string; priceCents: number | null }>();
+        for (const object of result.objects ?? []) {
+            if (object.type !== 'ITEM' || object.isDeleted || !object.itemData) continue;
+            const prices = (object.itemData.variations ?? [])
+                .filter((v) => v.type === 'ITEM_VARIATION' && v.itemVariationData?.pricingType === 'FIXED_PRICING')
+                .map((v) => Number((v as Square.CatalogObjectItemVariation).itemVariationData?.priceMoney?.amount ?? 0))
+                .filter((amount) => amount > 0);
+            summaries.set(object.id, {
+                name: object.itemData.name ?? '',
+                priceCents: prices.length ? Math.min(...prices) : null,
+            });
+        }
+        return summaries;
+    }
+
     static async getCategories(categoryIds: string[]): Promise<Square.CatalogObject[]> {
         try {
             console.log("Fetching categories:", categoryIds);
