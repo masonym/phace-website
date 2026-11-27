@@ -166,13 +166,15 @@ export async function POST(req: NextRequest) {
         const formatMoney = (amount: bigint | null | undefined) =>
             `$${((Number(amount ?? BigInt(0))) / 100).toFixed(2)} CAD`;
 
+        // Item prices and subtotal are before discount and tax (grossSalesMoney), so that
+        // subtotal - discount + shipping + tax adds up to the order total
         const lineItems = squareOrder.lineItems ?? [];
-        const subtotalCents = lineItems.reduce(
-            (sum, li) => sum + Number(li.totalMoney?.amount ?? BigInt(0)),
-            0
-        );
+        const itemGross = (li: (typeof lineItems)[number]) =>
+            li.grossSalesMoney?.amount ?? li.totalMoney?.amount ?? BigInt(0);
+        const subtotalCents = lineItems.reduce((sum, li) => sum + itemGross(li), BigInt(0));
 
         const discountAmount = squareOrder.totalDiscountMoney?.amount;
+        const shippingAmount = squareOrder.totalServiceChargeMoney?.amount;
 
         const emailData: OrderConfirmationData = {
             orderId: orderId,
@@ -182,12 +184,15 @@ export async function POST(req: NextRequest) {
                 name: li.name ?? 'Item',
                 variationName: li.variationName ?? undefined,
                 quantity: li.quantity ?? '1',
-                totalFormatted: formatMoney(li.totalMoney?.amount),
+                totalFormatted: formatMoney(itemGross(li)),
             })),
-            subtotalFormatted: `$${(subtotalCents / 100).toFixed(2)} CAD`,
+            subtotalFormatted: formatMoney(subtotalCents),
             taxFormatted: formatMoney(squareOrder.totalTaxMoney?.amount),
             discountFormatted: discountAmount && discountAmount > BigInt(0)
                 ? formatMoney(discountAmount)
+                : undefined,
+            shippingFormatted: shippingAmount && shippingAmount > BigInt(0)
+                ? formatMoney(shippingAmount)
                 : undefined,
             totalFormatted: formatMoney(squareOrder.totalMoney?.amount),
             fulfillmentMethod: fulfillmentMethod === 'shipping' ? 'shipping' : 'pickup',

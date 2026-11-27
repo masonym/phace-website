@@ -231,6 +231,35 @@ describe('/api/square-payment', () => {
     }))
   })
 
+  it('shows email totals that add up: subtotal before discount and tax, plus shipping', async () => {
+    // $56 item, $11.20 off, $5.38 tax, $25 shipping = $75.18
+    mockClient.orders.create.mockResolvedValue({
+      order: {
+        id: 'test-order-id',
+        lineItems: [{
+          name: 'Serum', quantity: '1',
+          grossSalesMoney: { amount: BigInt(5600) },
+          totalMoney: { amount: BigInt(5018) },
+        }],
+        totalDiscountMoney: { amount: BigInt(1120) },
+        totalTaxMoney: { amount: BigInt(538) },
+        totalServiceChargeMoney: { amount: BigInt(2500) },
+        totalMoney: { amount: BigInt(7518) },
+      },
+    })
+
+    await POST(makeRequest({ fulfillmentMethod: 'shipping' }))
+
+    expect(EmailService.sendOrderConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ totalFormatted: '$56.00 CAD' })],
+      subtotalFormatted: '$56.00 CAD',
+      discountFormatted: '$11.20 CAD',
+      shippingFormatted: '$25.00 CAD',
+      taxFormatted: '$5.38 CAD',
+      totalFormatted: '$75.18 CAD',
+    }))
+  })
+
   it('completes the order when an email fails to send', async () => {
     jest.mocked(EmailService.sendNewOrderAlert).mockRejectedValueOnce(new Error('SES down'))
     jest.spyOn(console, 'error').mockImplementation(() => {})

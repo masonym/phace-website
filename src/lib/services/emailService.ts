@@ -20,6 +20,7 @@ export interface OrderConfirmationData {
     subtotalFormatted: string;
     taxFormatted: string;
     discountFormatted?: string;
+    shippingFormatted?: string;
     totalFormatted: string;
     fulfillmentMethod: 'shipping' | 'pickup';
     shippingAddress?: {
@@ -199,6 +200,11 @@ ${rows}
                                 <td style="padding:6px 0;color:#59637E;font-size:14px;text-align:right;width:80px;">${escapeHtml(data.subtotalFormatted)}</td>
                             </tr>
                             ${discountRow}
+                            ${data.shippingFormatted ? `
+                            <tr>
+                                <td colspan="2" style="padding:6px 0;color:#999;font-size:14px;text-align:right;">Shipping</td>
+                                <td style="padding:6px 0;color:#59637E;font-size:14px;text-align:right;">${escapeHtml(data.shippingFormatted)}</td>
+                            </tr>` : ''}
                             <tr>
                                 <td colspan="2" style="padding:6px 0;color:#999;font-size:14px;text-align:right;">Tax</td>
                                 <td style="padding:6px 0;color:#59637E;font-size:14px;text-align:right;">${escapeHtml(data.taxFormatted)}</td>
@@ -279,6 +285,7 @@ ${rows}
     <table cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:12px;">${itemRows}</table>
     <p style="margin:0 0 4px;">Subtotal: ${escapeHtml(data.subtotalFormatted)}</p>
     ${data.discountFormatted ? `<p style="margin:0 0 4px;">Discount: -${escapeHtml(data.discountFormatted)}</p>` : ''}
+    ${data.shippingFormatted ? `<p style="margin:0 0 4px;">Shipping: ${escapeHtml(data.shippingFormatted)}</p>` : ''}
     <p style="margin:0 0 4px;">Tax: ${escapeHtml(data.taxFormatted)}</p>
     <p style="margin:0 0 24px;font-weight:700;">Total: ${escapeHtml(data.totalFormatted)}</p>
 
