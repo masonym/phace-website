@@ -506,7 +506,7 @@ export default function CheckoutPage() {
                             </h2>
                             {fulfillmentMethod === 'pickup' && (
                                 <p className="text-sm text-gray-500 mb-4">
-                                    Optional when paying by card. Only needed if you pay with Afterpay.
+                                    Optional when paying by card. Required if you want to pay with Afterpay.
                                 </p>
                             )}
                             <div className={`grid grid-cols-1 gap-4 ${fulfillmentMethod === 'shipping' ? 'mt-3' : ''}`}>
@@ -603,7 +603,7 @@ export default function CheckoutPage() {
                                     >
                                         Credit/Debit Card
                                     </button>
-                                    <div className="flex-1 relative group">
+                                    <div className="flex-1">
                                         <button
                                             type="button"
                                             onClick={() => setPaymentMethod('afterpay')}
@@ -625,16 +625,17 @@ export default function CheckoutPage() {
                                                 )}
                                             </div>
                                         </button>
-                                        {!isAfterpayEligible && (
-                                            <div className="absolute z-10 w-full mt-1 p-2 bg-yellow-50 border border-yellow-200 rounded-lg text-xs text-yellow-800 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none md:pointer-events-auto">
-                                                {getFinalTotal() < 1 || getFinalTotal() > 2000 
-                                                    ? `Order total $${getFinalTotal().toFixed(2)} - Afterpay requires $1-$2,000`
-                                                    : 'Complete all shipping fields above to enable Afterpay'
-                                                }
-                                            </div>
-                                        )}
                                     </div>
                                 </div>
+                                {/* Always visible (not hover-only) so phone users can see why Afterpay is unavailable */}
+                                {!isAfterpayEligible && (
+                                    <p className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
+                                        {getFinalTotal() < 1 || getFinalTotal() > 2000
+                                            ? `Afterpay is available for orders between $1 and $2,000. This order is $${getFinalTotal().toFixed(2)}.`
+                                            : `To pay with Afterpay, fill in your name, email, phone and full ${fulfillmentMethod === 'shipping' ? 'shipping' : 'billing'} address above.`
+                                        }
+                                    </p>
+                                )}
                             </div>
 
                             {isPaymentFormReady && (
