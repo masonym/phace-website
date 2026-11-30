@@ -27,6 +27,7 @@ export async function POST(req: NextRequest) {
         discount,
         paymentMethod,
         amount: approvedAmountCents,
+        afterpayAmountCents,
     } = body;
 
     // Tracked so a failure log says which Square call failed
@@ -247,6 +248,8 @@ export async function POST(req: NextRequest) {
             fulfillmentMethod,
             // A mismatch here matters for Afterpay, which only approves the amount the shopper saw
             approvedAmountCents: typeof approvedAmountCents === 'number' ? approvedAmountCents : null,
+            // The amount the Afterpay popup was opened with; Square rejects the payment if it differs
+            afterpayAmountCents: typeof afterpayAmountCents === 'number' ? afterpayAmountCents : null,
             orderTotalCents: orderTotalCents ?? null,
             paymentId: failedPayment?.id ?? null,
             paymentStatus: failedPayment?.status ?? null,

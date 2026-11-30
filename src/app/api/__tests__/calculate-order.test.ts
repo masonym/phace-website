@@ -175,5 +175,26 @@ describe('/api/calculate-order', () => {
       expect(data.order.lineItems[0].basePriceMoney).toBeDefined()
       expect(data.order.lineItems[0].basePriceMoney.amount).toBe('2000')
     })
+
+    it('prices lines from the Square catalog, not the price saved in the cart', async () => {
+      // A stale cart price made the shown total (and the Afterpay amount) differ from the charge
+      const mockSquareClient = require('square').__mockClient
+      mockSquareClient.orders.calculate.mockResolvedValue({ order: { lineItems: [], totalMoney: { amount: '0', currency: 'CAD' } } })
+
+      const request = new NextRequest('http://localhost:3000/api/calculate-order', {
+        method: 'POST',
+        body: JSON.stringify({
+          currency: 'CAD',
+          items: [{ variationId: 'test-variation-id', quantity: 1, basePrice: 99, price: 99 }],
+          locationId: 'test-location-id',
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      })
+
+      await POST(request)
+
+      const { order } = mockSquareClient.orders.calculate.mock.calls[0][0]
+      expect(order.lineItems[0]).toEqual({ catalogObjectId: 'test-variation-id', quantity: '1' })
+    })
   })
 })

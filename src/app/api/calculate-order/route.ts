@@ -69,14 +69,12 @@ export async function POST(req: NextRequest) {
                 autoApplyTaxes: true,
             },
             lineItems: items.map((item: any) => ({
-                // Use Square catalog variation ID so pricing rules/discounts auto-apply
+                // Use Square catalog variation ID so pricing rules/discounts auto-apply.
+                // No basePriceMoney: Square would price the line at the cart's saved price, which goes
+                // stale when a price changes, while /api/square-payment charges the catalog price.
+                // Afterpay rejects the payment when the amount shown and the amount charged differ.
                 catalogObjectId: item.catalogObjectId || item.variationId,
                 quantity: item.quantity.toString(),
-                // Include base_price_money for variably priced items
-                basePriceMoney: {
-                    amount: BigInt(Math.round((item.basePrice || item.price) * 100)),
-                    currency: effectiveCurrency,
-                },
             })),
         };
 

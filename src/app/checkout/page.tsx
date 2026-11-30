@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCartContext } from '@/components/providers/CartProvider';
 import { PaymentForm, CreditCard } from 'react-square-web-payments-sdk';
@@ -56,6 +56,10 @@ export default function CheckoutPage() {
     const [discountError, setDiscountError] = useState('');
     const [paymentMethod, setPaymentMethod] = useState<'card' | 'afterpay'>('card');
     const [isPaymentFormReady, setIsPaymentFormReady] = useState(false);
+    // Bumped on every recalculation so the Afterpay form can be rebuilt with the latest total and address
+    const [calculationVersion, setCalculationVersion] = useState(0);
+    // The amount (cents) the Afterpay popup was opened with, sent along so a mismatch shows in the logs
+    const afterpayAmountCentsRef = useRef<number | null>(null);
 
     const b2g1CategoryId = process.env.NEXT_PUBLIC_B2G1_PROMO_CATEGORY_ID ?? '';
     const b2g1DiscountAmount = useMemo(() => calculateB2G1Discount(cart, b2g1CategoryId), [cart, b2g1CategoryId]);
@@ -135,6 +139,7 @@ export default function CheckoutPage() {
                     const { order } = await response.json();
                     console.log('🔍 calculate-order API success - order:', order);
                     setCalculatedOrder(order);
+                    setCalculationVersion(v => v + 1);
                     setError('');
                 } else {
                     const errorData = await response.json();
@@ -336,6 +341,7 @@ export default function CheckoutPage() {
                     sourceId: token.token,
                     amount: Math.round(finalAmount * 100), // Convert to cents for Square API
                     paymentMethod, // only used to label failure logs
+                    afterpayAmountCents: paymentMethod === 'afterpay' ? afterpayAmountCentsRef.current : null,
                     currency: 'CAD',
                     items: cart.map(item => ({
                         // Use Square item variation ID so pricing rules/discounts auto-apply
@@ -670,12 +676,21 @@ export default function CheckoutPage() {
 
                             {isPaymentFormReady && (
                                 <PaymentForm
-                                    key={`${appliedDiscount?.id || 'no-discount'}-${fulfillmentMethod}-${getFinalTotal()}`}
+                                    // Square's form reads createPaymentRequest only once, when it mounts, so it has to be
+                                    // remounted whenever the total changes or Afterpay is opened with an old amount and
+                                    // Square rejects the payment ("Amount on the request does not match the checkout amount").
+                                    // Afterpay also gets the address, so for Afterpay remount after every recalculation.
+                                    key={paymentMethod === 'afterpay'
+                                        ? `afterpay-${calculationVersion}`
+                                        : `card-${calculatedOrder?.totalMoney?.amount ?? 'none'}`}
                                     applicationId={process.env.NEXT_PUBLIC_SQUARE_APPLICATION_ID!}
                                     locationId={process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID!}
                                     cardTokenizeResponseReceived={handleCardTokenizeResponseReceived}
                                 createPaymentRequest={() => {
                                     // Use calculatedOrder to match what the UI displays
+                                    afterpayAmountCentsRef.current = calculatedOrder?.totalMoney?.amount != null
+                                        ? Number(calculatedOrder.totalMoney.amount)
+                                        : Math.round(getFinalTotal() * 100);
                                     const finalAmountForAfterpay = calculatedOrder 
                                         ? Number(calculatedOrder.totalMoney.amount) / 100 // Convert from cents to dollars
                                         : getFinalTotal();
@@ -765,7 +780,11 @@ export default function CheckoutPage() {
                                 )}
 
                                 {/* Afterpay Payment */}
-                                {paymentMethod === 'afterpay' && (
+                                {paymentMethod === 'afterpay' && calculating && (
+                                    <p className="text-sm text-gray-500">Updating your total…</p>
+                                )}
+                                {/* Hidden while the total is recalculating so Afterpay can't open with an outdated amount */}
+                                {paymentMethod === 'afterpay' && !calculating && (
                                     <div>
                                         <LoggedAfterpayButton
                                             onToken={handleCardTokenizeResponseReceived}
