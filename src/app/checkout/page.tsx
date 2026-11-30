@@ -6,6 +6,8 @@ import { useCartContext } from '@/components/providers/CartProvider';
 import { PaymentForm, CreditCard, Afterpay, AfterpayMessage } from 'react-square-web-payments-sdk';
 import Image from 'next/image';
 import { calculateB2G1Discount, countB2G1FreeItems } from '@/lib/utils/promotions';
+import { activeFreeShippingPromo } from '@/lib/utils/shipping';
+import { SHIPPING_FLAT_RATE_CENTS } from '@/lib/config/storeConfig';
 
 interface ShippingAddress {
     name: string;
@@ -237,8 +239,12 @@ export default function CheckoutPage() {
         setDiscountError('');
     };
 
+    const freeShippingPromo = activeFreeShippingPromo();
+    const flatRate = SHIPPING_FLAT_RATE_CENTS / 100;
+    const shippingCost = fulfillmentMethod === 'shipping' && !freeShippingPromo ? flatRate : 0;
+
     const getFinalTotal = () => {
-        const baseTotal = getCartTotal() + (fulfillmentMethod === 'shipping' ? 25 : 0);
+        const baseTotal = getCartTotal() + shippingCost;
         const couponDiscount = appliedDiscount ? appliedDiscount.discountAmount : 0;
         return Math.max(0, baseTotal - couponDiscount - b2g1DiscountAmount);
     };
@@ -345,7 +351,7 @@ export default function CheckoutPage() {
                         currency: 'CAD',
                         locationId: process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID,
                         customerId: null, // Could be set if user is logged in
-                        originalTotal: getCartTotal() + (fulfillmentMethod === 'shipping' ? 25 : 0),
+                        originalTotal: getCartTotal() + shippingCost,
                         discount: getCombinedDiscount(),
                         shippingAddress,
                         paymentId: payment.id,
@@ -413,7 +419,14 @@ export default function CheckoutPage() {
                                     />
                                     <div>
                                         <div>Shipping</div>
-                                        <div className="text-sm text-gray-500">$25.00 Flat Rate</div>
+                                        {freeShippingPromo ? (
+                                            <div className="text-sm">
+                                                <span className="text-gray-400 line-through mr-1">${flatRate.toFixed(2)}</span>
+                                                <span className="text-green-600 font-medium">FREE today</span>
+                                            </div>
+                                        ) : (
+                                            <div className="text-sm text-gray-500">${flatRate.toFixed(2)} Flat Rate</div>
+                                        )}
                                     </div>
                                 </label>
                                 <label className="flex items-center gap-2 p-3 border rounded-lg w-1/2 cursor-pointer">
@@ -835,14 +848,24 @@ export default function CheckoutPage() {
                                     </span>
                                 </div>
                                 {fulfillmentMethod === 'shipping' && (
-                                    <div className="flex justify-between">
-                                        <span>Shipping</span>
-                                        <span>
-                                            {calculatedOrder && calculatedOrder.totalServiceChargeMoney?.amount != null
-                                                ? `C$${(Number(calculatedOrder.totalServiceChargeMoney.amount) / 100).toFixed(2)}`
-                                                : 'C$25.00'}
-                                        </span>
-                                    </div>
+                                    freeShippingPromo ? (
+                                        <div className="flex justify-between text-green-600">
+                                            <span>Shipping ({freeShippingPromo.label})</span>
+                                            <span>
+                                                <span className="text-gray-400 line-through mr-2">C${flatRate.toFixed(2)}</span>
+                                                FREE
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="flex justify-between">
+                                            <span>Shipping</span>
+                                            <span>
+                                                {calculatedOrder && calculatedOrder.totalServiceChargeMoney?.amount != null
+                                                    ? `C$${(Number(calculatedOrder.totalServiceChargeMoney.amount) / 100).toFixed(2)}`
+                                                    : `C$${flatRate.toFixed(2)}`}
+                                            </span>
+                                        </div>
+                                    )
                                 )}
                                 {calculatedOrder && Number(calculatedOrder.totalDiscountMoney?.amount ?? 0) > 0 ? (
                                     <div className="flex justify-between text-green-600">

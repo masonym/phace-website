@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ProductService } from '@/lib/services/productService';
 import { resolveOrderDiscount } from '@/lib/services/orderDiscountService';
 import { SquareClient, SquareEnvironment } from "square";
+import { shippingCents } from '@/lib/utils/shipping';
 
 const client = new SquareClient({
     token: process.env.SQUARE_ACCESS_TOKEN!,
@@ -95,13 +96,14 @@ export async function POST(req: NextRequest) {
             ];
         }
 
-        if (fulfillmentMethod === 'shipping') {
+        const shippingAmount = shippingCents();
+        if (fulfillmentMethod === 'shipping' && shippingAmount > 0) {
             // Apply a flat shipping service charge for preview without adding a fulfillment to avoid extra required fields
             order.serviceCharges = [
                 {
                     name: 'Shipping',
                     amountMoney: {
-                        amount: BigInt(2500),
+                        amount: BigInt(shippingAmount),
                         currency: 'CAD',
                     },
                     calculationPhase: 'TOTAL_PHASE',

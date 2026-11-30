@@ -68,3 +68,17 @@ export const BRAND_NAME_FALLBACK: string[] = [
  * To launch a product, remove it from the category in Square. Changes show within a minute.
  */
 export const COMING_SOON_CATEGORY_NAMES = ['coming soon'];
+
+/** Flat shipping rate charged on every shipped order, in cents (CAD). */
+export const SHIPPING_FLAT_RATE_CENTS = 2500;
+
+/**
+ * Free shipping promo. Between startDate and endDate (inclusive, clinic calendar days,
+ * yyyy-MM-dd) shipped orders aren't charged shipping and checkout shows the $25 crossed
+ * out as FREE. Set to null when no promo is running.
+ */
+export const FREE_SHIPPING_PROMO: { label: string; startDate: string; endDate: string } | null = {
+    label: 'Cyber Monday Free Shipping',
+    startDate: '2026-12-01',
+    endDate: '2026-12-01',
+};

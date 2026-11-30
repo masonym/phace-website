@@ -5,6 +5,7 @@ import { resolveOrderDiscount } from '@/lib/services/orderDiscountService';
 import { SimpleCouponService } from '@/lib/services/simpleCouponService';
 import { EmailService, OrderConfirmationData } from '@/lib/services/emailService';
 import { SquareClient, SquareEnvironment } from "square";
+import { shippingCents } from '@/lib/utils/shipping';
 
 const client = new SquareClient({
     token: process.env.SQUARE_ACCESS_TOKEN!,
@@ -57,16 +58,19 @@ export async function POST(req: NextRequest) {
         }
 
         if (fulfillmentMethod === 'shipping') {
-            order.serviceCharges = [
-                {
-                    name: 'Shipping',
-                    amountMoney: {
-                        amount: BigInt(2500),
-                        currency: 'CAD',
+            const shippingCharge = shippingCents();
+            if (shippingCharge > 0) {
+                order.serviceCharges = [
+                    {
+                        name: 'Shipping',
+                        amountMoney: {
+                            amount: BigInt(shippingCharge),
+                            currency: 'CAD',
+                        },
+                        calculationPhase: 'TOTAL_PHASE',
                     },
-                    calculationPhase: 'TOTAL_PHASE',
-                },
-            ];
+                ];
+            }
             order.fulfillments = [
                 {
                     type: 'SHIPMENT' as any,
@@ -193,7 +197,7 @@ export async function POST(req: NextRequest) {
                 : undefined,
             shippingFormatted: shippingAmount && shippingAmount > BigInt(0)
                 ? formatMoney(shippingAmount)
-                : undefined,
+                : fulfillmentMethod === 'shipping' ? 'Free' : undefined,
             totalFormatted: formatMoney(squareOrder.totalMoney?.amount),
             fulfillmentMethod: fulfillmentMethod === 'shipping' ? 'shipping' : 'pickup',
             shippingAddress: fulfillmentMethod === 'shipping' ? {

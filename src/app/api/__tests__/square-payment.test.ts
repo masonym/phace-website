@@ -40,6 +40,10 @@ jest.mock('@/lib/services/simpleCouponService', () => ({
 
 const mockClient = require('square').__mockClient
 
+// Pin shipping to the flat rate so tests don't depend on whether a free shipping promo is running today
+jest.mock('@/lib/utils/shipping', () => ({ shippingCents: jest.fn(() => 2500) }))
+const { shippingCents } = require('@/lib/utils/shipping')
+
 const address = {
   name: 'John Doe',
   email: 'john@example.com',
@@ -115,6 +119,17 @@ describe('/api/square-payment', () => {
     expect(order.fulfillments[0].type).toBe('SHIPMENT')
     expect(order.fulfillments[0].shipmentDetails.recipient.address.addressLine1).toBe('123 Test St')
     expect(order.serviceCharges[0].amountMoney.amount).toBe(BigInt(2500))
+  })
+
+  it('leaves off the shipping charge during a free shipping promo', async () => {
+    shippingCents.mockReturnValueOnce(0)
+    const response = await POST(makeRequest({ fulfillmentMethod: 'shipping' }))
+    expect(response.status).toBe(200)
+
+    const { order } = mockClient.orders.create.mock.calls[0][0]
+    expect(order.fulfillments[0].type).toBe('SHIPMENT')
+    expect(order.serviceCharges).toBeUndefined()
+    expect((EmailService.sendOrderConfirmation as jest.Mock).mock.calls[0][0].shippingFormatted).toBe('Free')
   })
 
   it('charges the amount Square calculated, not one from the browser', async () => {
