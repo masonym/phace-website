@@ -25,7 +25,13 @@ export async function POST(req: NextRequest) {
         locationId,
         fulfillmentMethod,
         discount,
+        paymentMethod,
+        amount: approvedAmountCents,
     } = body;
+
+    // Tracked so a failure log says which Square call failed
+    let stage: 'order' | 'customer' | 'payment' | 'after-payment' = 'order';
+    let orderTotalCents: number | undefined;
 
     try {
         const order: any = {
@@ -114,6 +120,7 @@ export async function POST(req: NextRequest) {
         if (!orderId || totalAmount === undefined) {
             throw new Error('Failed to create order with Square or retrieve total amount');
         }
+        orderTotalCents = Number(totalAmount);
 
         // Pickup orders paid by card may come without an address
         const address = shippingAddress.street?.trim()
@@ -131,6 +138,7 @@ export async function POST(req: NextRequest) {
         const givenName = nameParts[0] || '';
         const familyName = nameParts.slice(1).join(' ') || '';
 
+        stage = 'customer';
         const customerResponse = await client.customers.create({
             idempotencyKey: crypto.randomUUID(),
             emailAddress: shippingAddress.email,
@@ -145,6 +153,7 @@ export async function POST(req: NextRequest) {
             throw new Error('Failed to create Square customer');
         }
 
+        stage = 'payment';
         const paymentResponse = await client.payments.create({
             idempotencyKey: crypto.randomUUID(),
             sourceId,
@@ -159,6 +168,8 @@ export async function POST(req: NextRequest) {
             note: `Purchase of ${items.length} item(s)`,
             autocomplete: true,
         });
+
+        stage = 'after-payment';
 
         if (resolvedDiscount?.couponCode) {
             // Count the use so coupon usage limits are enforced
@@ -227,7 +238,25 @@ export async function POST(req: NextRequest) {
             error?.body?.errors?.[0]?.detail ||
             error?.message ||
             'An unexpected error occurred';
-        console.error('[Square Payment Error]', message);
+        // Structured so declines (e.g. Afterpay GENERIC_DECLINE) can be found in the server logs.
+        // No customer details are logged, only what's needed to look the payment up in Square.
+        const failedPayment = error?.body?.payment;
+        console.error('[Square Payment Error]', JSON.stringify({
+            stage,
+            paymentMethod: paymentMethod ?? 'unknown',
+            fulfillmentMethod,
+            // A mismatch here matters for Afterpay, which only approves the amount the shopper saw
+            approvedAmountCents: typeof approvedAmountCents === 'number' ? approvedAmountCents : null,
+            orderTotalCents: orderTotalCents ?? null,
+            paymentId: failedPayment?.id ?? null,
+            paymentStatus: failedPayment?.status ?? null,
+            errors: (error?.body?.errors ?? error?.errors ?? []).map((e: any) => ({
+                code: e?.code,
+                category: e?.category,
+                detail: e?.detail,
+            })),
+            message,
+        }));
         return NextResponse.json({ error: message }, { status: 500 });
     }
 }

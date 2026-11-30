@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCartContext } from '@/components/providers/CartProvider';
-import { PaymentForm, CreditCard, Afterpay, AfterpayMessage } from 'react-square-web-payments-sdk';
+import { PaymentForm, CreditCard } from 'react-square-web-payments-sdk';
+import LoggedAfterpayButton, { AfterpayTokenResult } from '@/components/checkout/LoggedAfterpayButton';
 import Image from 'next/image';
 import { calculateB2G1Discount, countB2G1FreeItems } from '@/lib/utils/promotions';
 import { activeFreeShippingPromo } from '@/lib/utils/shipping';
@@ -281,6 +282,34 @@ export default function CheckoutPage() {
     // Afterpay eligibility: typically $1-$2000 CAD equivalent + complete shipping info
     const isAfterpayEligible = getFinalTotal() >= 1 && getFinalTotal() <= 2000 && isShippingInfoComplete();
 
+    // Sends browser-side payment failures (e.g. Afterpay popup errors) to the server logs,
+    // since they never reach Square and would otherwise only show in the shopper's console
+    const reportPaymentFailure = (details: {
+        stage: string;
+        status?: string;
+        errors?: AfterpayTokenResult['errors'];
+        message?: string;
+    }) => {
+        const amountCents = calculatedOrder?.totalMoney?.amount != null
+            ? Number(calculatedOrder.totalMoney.amount)
+            : Math.round(getFinalTotal() * 100);
+        fetch('/api/checkout-log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
+            body: JSON.stringify({ ...details, paymentMethod, fulfillmentMethod, amountCents }),
+        }).catch(() => {
+            // Logging must never get in the way of checkout
+        });
+    };
+
+    const handleAfterpayFailure = (result: AfterpayTokenResult) => {
+        reportPaymentFailure({ stage: 'afterpay-tokenize', status: result.status, errors: result.errors });
+        // Closing the Afterpay popup isn't an error worth showing
+        if (result.status === 'Cancel' || result.status === 'Abort') return;
+        setError('Afterpay couldn\'t complete this payment. Please try again or pay by card.');
+    };
+
     const handleCardTokenizeResponseReceived = async (token: any) => {
         console.log('🔍 Payment token received:', token);
         const validationError = validateShippingAddress();
@@ -306,6 +335,7 @@ export default function CheckoutPage() {
                 body: JSON.stringify({
                     sourceId: token.token,
                     amount: Math.round(finalAmount * 100), // Convert to cents for Square API
+                    paymentMethod, // only used to label failure logs
                     currency: 'CAD',
                     items: cart.map(item => ({
                         // Use Square item variation ID so pricing rules/discounts auto-apply
@@ -737,7 +767,10 @@ export default function CheckoutPage() {
                                 {/* Afterpay Payment */}
                                 {paymentMethod === 'afterpay' && (
                                     <div>
-                                        <Afterpay />
+                                        <LoggedAfterpayButton
+                                            onToken={handleCardTokenizeResponseReceived}
+                                            onFailure={handleAfterpayFailure}
+                                        />
                                     </div>
                                 )}
                             </PaymentForm>

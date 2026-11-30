@@ -283,4 +283,32 @@ describe('/api/square-payment', () => {
     expect(response.status).toBe(200)
     expect(EmailService.sendOrderConfirmation).toHaveBeenCalled()
   })
+
+  it('logs the Square decline details when a payment fails', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    mockClient.payments.create.mockRejectedValue({
+      message: 'Square error',
+      body: {
+        errors: [{ code: 'GENERIC_DECLINE', category: 'PAYMENT_METHOD_ERROR', detail: "Authorization error: 'GENERIC_DECLINE'" }],
+        payment: { id: 'pay-failed', status: 'FAILED' },
+      },
+    })
+
+    const response = await POST(makeRequest({ paymentMethod: 'afterpay', amount: 2000 }))
+    expect(response.status).toBe(500)
+
+    const call = errorSpy.mock.calls.find(([tag]) => tag === '[Square Payment Error]')
+    expect(JSON.parse(call![1])).toEqual(expect.objectContaining({
+      stage: 'payment',
+      paymentMethod: 'afterpay',
+      approvedAmountCents: 2000,
+      orderTotalCents: 2000,
+      paymentId: 'pay-failed',
+      paymentStatus: 'FAILED',
+      errors: [expect.objectContaining({ code: 'GENERIC_DECLINE' })],
+    }))
+    // No customer details in the log
+    expect(call![1]).not.toContain('john@example.com')
+    errorSpy.mockRestore()
+  })
 })
