@@ -7,7 +7,7 @@ import { PaymentForm, CreditCard } from 'react-square-web-payments-sdk';
 import LoggedAfterpayButton, { AfterpayTokenResult } from '@/components/checkout/LoggedAfterpayButton';
 import Image from 'next/image';
 import { calculateB2G1Discount, countB2G1FreeItems } from '@/lib/utils/promotions';
-import { activeFreeShippingPromo } from '@/lib/utils/shipping';
+import { activeFreeShippingPromo, isCannotShip } from '@/lib/utils/shipping';
 import { SHIPPING_FLAT_RATE_CENTS } from '@/lib/config/storeConfig';
 
 interface ShippingAddress {
@@ -64,6 +64,22 @@ export default function CheckoutPage() {
     const b2g1CategoryId = process.env.NEXT_PUBLIC_B2G1_PROMO_CATEGORY_ID ?? '';
     const b2g1DiscountAmount = useMemo(() => calculateB2G1Discount(cart, b2g1CategoryId), [cart, b2g1CategoryId]);
     const b2g1FreeItemCount = useMemo(() => countB2G1FreeItems(cart, b2g1CategoryId), [cart, b2g1CategoryId]);
+
+    // Items in a "Cannot Ship" Square category make the whole order pickup only
+    const unshippableNames = useMemo(() => Array.from(new Set(
+        cart
+            .filter((item) => {
+                const data = item.product.itemData as any;
+                const ids = [...(data?.categories ?? []).map((c: { id?: string }) => c.id), data?.categoryId];
+                return isCannotShip(ids);
+            })
+            .map((item) => item.product.itemData?.name || 'An item in your cart')
+    )), [cart]);
+    const shippingBlocked = unshippableNames.length > 0;
+
+    useEffect(() => {
+        if (shippingBlocked && fulfillmentMethod === 'shipping') setFulfillmentMethod('pickup');
+    }, [shippingBlocked, fulfillmentMethod]);
 
     // Delay PaymentForm rendering until order calculation is complete
     useEffect(() => {
@@ -445,11 +461,12 @@ export default function CheckoutPage() {
                         <div className="bg-white p-6 rounded-lg shadow">
                             <h2 className="text-xl font-semibold mb-4">Fulfillment Method</h2>
                             <div className="flex gap-4 mb-4">
-                                <label className="flex items-center gap-2 p-3 border rounded-lg w-1/2 cursor-pointer">
+                                <label className={`flex items-center gap-2 p-3 border rounded-lg w-1/2 ${shippingBlocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                                     <input
                                         type="radio"
                                         name="fulfillment"
                                         value="shipping"
+                                        disabled={shippingBlocked}
                                         checked={fulfillmentMethod === 'shipping'}
                                         onChange={() => setFulfillmentMethod('shipping')}
                                     />
@@ -479,6 +496,11 @@ export default function CheckoutPage() {
                                     </div>
                                 </label>
                             </div>
+                            {shippingBlocked && (
+                                <p className="text-sm text-gray-600">
+                                    {unshippableNames.join(', ')} can&apos;t be shipped, so this order is pickup only.
+                                </p>
+                            )}
                         </div>
 
                         <div className="bg-white p-6 rounded-lg shadow">

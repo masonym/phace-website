@@ -69,6 +69,16 @@ export const BRAND_NAME_FALLBACK: string[] = [
  */
 export const COMING_SOON_CATEGORY_NAMES = ['coming soon'];
 
+/**
+ * Square categories for items that can't be shipped (e.g. prepaid service packages).
+ * A cart holding any item in one of these categories is pickup only: checkout locks
+ * Shipping off and the server refuses a shipped order. The owner tags items by adding
+ * them to the category in Square; no code change is needed per item.
+ */
+export const CANNOT_SHIP_CATEGORY_IDS: string[] = [
+    "EDKJ45ODMOWSX2PFTLLAC7EL", // Cannot Ship
+];
+
 /** Flat shipping rate charged on every shipped order, in cents (CAD). */
 export const SHIPPING_FLAT_RATE_CENTS = 2500;
 

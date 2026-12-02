@@ -1,4 +1,4 @@
-import { HIDDEN_CATEGORY_IDS } from '@/lib/config/storeConfig';
+import { CANNOT_SHIP_CATEGORY_IDS, HIDDEN_CATEGORY_IDS } from '@/lib/config/storeConfig';
 
 /** staffId value meaning "any provider who offers this service" */
 export const ANY_STAFF_ID = 'any';
@@ -23,5 +23,6 @@ export function isBookableCategory(category: { id: string; name?: string; isActi
     if (category.isActive === false) return false;
     if (HIDDEN_CATEGORY_IDS.includes(category.id)) return false;
     if (EXCLUDED_BOOKING_CATEGORY_IDS.includes(category.id)) return false;
+    if (CANNOT_SHIP_CATEGORY_IDS.includes(category.id)) return false;
     return !EXCLUDED_BOOKING_CATEGORY_NAMES.includes((category.name ?? '').toLowerCase().trim());
 }

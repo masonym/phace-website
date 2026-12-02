@@ -26,6 +26,40 @@ describe('/api/calculate-order', () => {
     jest.clearAllMocks()
   })
 
+  describe('Cannot Ship items', () => {
+    const mockSquareClient = require('square').__mockClient
+    const catalog = {
+      objects: [{ type: 'ITEM_VARIATION', id: 'VAR1', itemVariationData: { itemId: 'ITEM1', priceMoney: { amount: BigInt(30000) } } }],
+      relatedObjects: [{ type: 'ITEM', id: 'ITEM1', itemData: { name: 'Black Friday Package', categories: [{ id: 'EDKJ45ODMOWSX2PFTLLAC7EL' }] } }],
+    }
+    const request = (fulfillmentMethod: string) => new NextRequest('http://localhost:3000/api/calculate-order', {
+      method: 'POST',
+      body: JSON.stringify({
+        currency: 'CAD',
+        items: [{ variationId: 'VAR1', quantity: 1, basePrice: 300, price: 300 }],
+        locationId: 'test-location-id',
+        fulfillmentMethod,
+      }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+
+    it('refuses shipping', async () => {
+      mockSquareClient.catalog.batchGet.mockResolvedValueOnce(catalog)
+      const response = await POST(request('shipping'))
+      expect(response.status).toBe(400)
+      expect((await response.json()).error).toContain("Black Friday Package can't be shipped")
+      expect(mockSquareClient.orders.calculate).not.toHaveBeenCalled()
+    })
+
+    it('allows pickup', async () => {
+      mockSquareClient.catalog.batchGet.mockResolvedValue(catalog)
+      mockSquareClient.orders.calculate.mockResolvedValue({ order: { totalMoney: { amount: BigInt(30000) } } })
+      const response = await POST(request('pickup'))
+      expect(response.status).toBe(200)
+      mockSquareClient.catalog.batchGet.mockResolvedValue({ objects: [], relatedObjects: [] })
+    })
+  })
+
   describe('Price Validation', () => {
     it('should reject items without basePrice or price', async () => {
       const requestBody = {

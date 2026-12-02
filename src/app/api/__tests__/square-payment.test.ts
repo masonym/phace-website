@@ -41,7 +41,10 @@ jest.mock('@/lib/services/simpleCouponService', () => ({
 const mockClient = require('square').__mockClient
 
 // Pin shipping to the flat rate so tests don't depend on whether a free shipping promo is running today
-jest.mock('@/lib/utils/shipping', () => ({ shippingCents: jest.fn(() => 2500) }))
+jest.mock('@/lib/utils/shipping', () => ({
+  ...jest.requireActual('@/lib/utils/shipping'),
+  shippingCents: jest.fn(() => 2500),
+}))
 const { shippingCents } = require('@/lib/utils/shipping')
 
 const address = {
@@ -71,7 +74,9 @@ function makeRequest(body: Record<string, unknown>) {
   })
 }
 
-function catalogWith(variations: { id: string; cents: number; itemId: string; categories?: string[] }[]) {
+const CANNOT_SHIP = 'EDKJ45ODMOWSX2PFTLLAC7EL'
+
+function catalogWith(variations: { id: string; cents: number; itemId: string; categories?: string[]; name?: string }[]) {
   return {
     objects: variations.map((v) => ({
       type: 'ITEM_VARIATION',
@@ -81,7 +86,7 @@ function catalogWith(variations: { id: string; cents: number; itemId: string; ca
     relatedObjects: variations.map((v) => ({
       type: 'ITEM',
       id: v.itemId,
-      itemData: { categories: (v.categories ?? []).map((id) => ({ id })) },
+      itemData: { name: v.name, categories: (v.categories ?? []).map((id) => ({ id })) },
     })),
   }
 }
@@ -119,6 +124,35 @@ describe('/api/square-payment', () => {
     expect(order.fulfillments[0].type).toBe('SHIPMENT')
     expect(order.fulfillments[0].shipmentDetails.recipient.address.addressLine1).toBe('123 Test St')
     expect(order.serviceCharges[0].amountMoney.amount).toBe(BigInt(2500))
+  })
+
+  it('refuses to ship an order holding a Cannot Ship item, before charging anything', async () => {
+    mockClient.catalog.batchGet.mockResolvedValue(catalogWith([
+      { id: 'VAR1', cents: 2000, itemId: 'ITEM1', name: 'Lip Balm' },
+      { id: 'VAR2', cents: 30000, itemId: 'ITEM2', name: 'Black Friday Package', categories: ['BF', CANNOT_SHIP] },
+    ]))
+    const response = await POST(makeRequest({
+      fulfillmentMethod: 'shipping',
+      items: [
+        { variationId: 'VAR1', quantity: 1, basePrice: 20, price: 20 },
+        { variationId: 'VAR2', quantity: 1, basePrice: 300, price: 300 },
+      ],
+    }))
+    expect(response.status).toBe(400)
+    const data = await response.json()
+    expect(data.error).toContain('Black Friday Package')
+    expect(data.error).not.toContain('Lip Balm')
+    expect(mockClient.orders.create).not.toHaveBeenCalled()
+    expect(mockClient.payments.create).not.toHaveBeenCalled()
+  })
+
+  it('takes a pickup order holding a Cannot Ship item', async () => {
+    mockClient.catalog.batchGet.mockResolvedValue(catalogWith([
+      { id: 'VAR1', cents: 2000, itemId: 'ITEM1', name: 'Black Friday Package', categories: [CANNOT_SHIP] },
+    ]))
+    const response = await POST(makeRequest({ fulfillmentMethod: 'pickup' }))
+    expect(response.status).toBe(200)
+    expect(mockClient.payments.create).toHaveBeenCalled()
   })
 
   it('leaves off the shipping charge during a free shipping promo', async () => {

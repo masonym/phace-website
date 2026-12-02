@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ProductService } from '@/lib/services/productService';
-import { resolveOrderDiscount } from '@/lib/services/orderDiscountService';
+import { cannotShipMessage, findUnshippableItems, resolveOrderDiscount } from '@/lib/services/orderDiscountService';
 import { SquareClient, SquareEnvironment } from "square";
 import { shippingCents } from '@/lib/utils/shipping';
 
@@ -60,6 +60,13 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({
                 error: `One or more items are missing valid price data (basePrice/price) at indices: ${missingPrices.join(', ')}`,
             }, { status: 400 });
+        }
+
+        if (fulfillmentMethod === 'shipping') {
+            const unshippable = await findUnshippableItems(items);
+            if (unshippable.length > 0) {
+                return NextResponse.json({ error: cannotShipMessage(unshippable) }, { status: 400 });
+            }
         }
 
         const order: any = {

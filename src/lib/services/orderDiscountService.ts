@@ -1,6 +1,7 @@
 import { SquareClient, SquareEnvironment } from 'square';
 import { SimpleCouponService, SimpleCoupon } from '@/lib/services/simpleCouponService';
 import { calculateB2G1DiscountFromPrices } from '@/lib/utils/promotions';
+import { isCannotShip } from '@/lib/utils/shipping';
 
 const client = new SquareClient({
     token: process.env.SQUARE_ACCESS_TOKEN!,
@@ -41,6 +42,7 @@ interface PricedLine {
     unitPrice: number;
     quantity: number;
     categoryIds: string[];
+    itemName: string;
 }
 
 /**
@@ -69,12 +71,14 @@ async function loadPricedLines(items: OrderItemInput[]): Promise<PricedLine[]> {
     }
 
     const categoryIdsByItem = new Map<string, string[]>();
+    const nameByItem = new Map<string, string>();
     for (const obj of [...(result.relatedObjects ?? []), ...(result.objects ?? [])]) {
         if (obj.type !== 'ITEM') continue;
         const itemData = obj.itemData as any;
         const ids: string[] = (itemData?.categories ?? []).map((c: { id?: string }) => c.id).filter(Boolean);
         if (itemData?.categoryId) ids.push(itemData.categoryId);
         categoryIdsByItem.set(obj.id, ids);
+        nameByItem.set(obj.id, itemData?.name ?? '');
     }
 
     const lines: PricedLine[] = [];
@@ -86,6 +90,7 @@ async function loadPricedLines(items: OrderItemInput[]): Promise<PricedLine[]> {
             unitPrice: unitPriceByVariation.get(id) ?? 0,
             quantity: Math.max(0, Math.floor(Number(item.quantity) || 0)),
             categoryIds: itemId ? categoryIdsByItem.get(itemId) ?? [] : [],
+            itemName: itemId ? nameByItem.get(itemId) ?? '' : '',
         });
     }
     return lines;
@@ -175,4 +180,22 @@ export async function previewCouponDiscount(
     const eligibleSubtotal = couponEligibleSubtotal(lines, coupon);
     const discountAmount = Math.round(SimpleCouponService.calculateDiscount(coupon, eligibleSubtotal) * 100) / 100;
     return { coupon, discountAmount, eligibleSubtotal };
+}
+
+/**
+ * Names of the cart items that can't be shipped (in a CANNOT_SHIP_CATEGORY_IDS category),
+ * looked up in the Square catalog so a stale or tampered cart can't get around it.
+ */
+export async function findUnshippableItems(items: OrderItemInput[]): Promise<string[]> {
+    const lines = await loadPricedLines(items);
+    const names = lines
+        .filter((line) => isCannotShip(line.categoryIds))
+        .map((line) => line.itemName || 'An item in your cart');
+    return Array.from(new Set(names));
+}
+
+/** Customer-facing message for a shipped order holding items that can't be shipped. */
+export function cannotShipMessage(names: string[]): string {
+    const list = names.join(', ');
+    return `${list} can't be shipped. Please choose Local Pickup for this order.`;
 }

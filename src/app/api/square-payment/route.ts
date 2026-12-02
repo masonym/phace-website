@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { ProductService } from '@/lib/services/productService';
-import { resolveOrderDiscount } from '@/lib/services/orderDiscountService';
+import { cannotShipMessage, findUnshippableItems, resolveOrderDiscount } from '@/lib/services/orderDiscountService';
 import { SimpleCouponService } from '@/lib/services/simpleCouponService';
 import { EmailService, OrderConfirmationData } from '@/lib/services/emailService';
 import { SquareClient, SquareEnvironment } from "square";
@@ -35,6 +35,15 @@ export async function POST(req: NextRequest) {
     let orderTotalCents: number | undefined;
 
     try {
+        // Checked before anything is created or charged
+        if (fulfillmentMethod === 'shipping') {
+            const unshippable = await findUnshippableItems(items);
+            if (unshippable.length > 0) {
+                console.warn('[square-payment] shipping refused for unshippable items', { unshippable });
+                return NextResponse.json({ error: cannotShipMessage(unshippable) }, { status: 400 });
+            }
+        }
+
         const order: any = {
                 locationId,
                 pricingOptions: {
