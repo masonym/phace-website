@@ -1,5 +1,8 @@
 import { useState, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import AutoGrowTextarea from './AutoGrowTextarea';
+import FormMarkdown from '@/components/booking/FormMarkdown';
+import { QUESTION_TYPE_LABELS, changeQuestionType, visibleText } from '@/lib/utils/questionType';
 import {
   ConsentForm,
   ConsentFormSection,
@@ -12,6 +15,8 @@ import {
   YesNoQuestion,
 } from '@/types/consentForm';
 
+const QUESTION_TYPES = Object.keys(QUESTION_TYPE_LABELS) as Question['type'][];
+
 interface FormBuilderProps {
   initialData?: ConsentForm;
   /** Called with the latest sections after every edit, so the parent form always saves what's on screen */
@@ -22,6 +27,8 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
   const [sections, setSections] = useState<ConsentFormSection[]>(
     initialData?.sections || []
   );
+  // Questions showing their formatted text in place of the text box
+  const [previewing, setPreviewing] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     onChange(sections);
@@ -79,7 +86,7 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
             type: 'markdown' as const,
             label: 'New Markdown Content',
             required: false,
-            content: 'Enter markdown content here...',
+            content: '',
           } as MarkdownQuestion;
           break;
         case 'dropdown':
@@ -115,151 +122,25 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
   };
 
   const updateQuestion = (sectionId: string, questionId: string, updates: Partial<Question>) => {
-    setSections(sections.map(section => {
-      if (section.id !== sectionId) return section;
-      return {
-        ...section,
-        questions: section.questions.map(question => {
-          if (question.id !== questionId) return question;
-          
-          // Type guard to ensure type safety
-          const updatedQuestion = (() => {
-            switch (question.type) {
-              case 'text': {
-                if (updates.type && updates.type !== 'text') {
-                  // Handle type change
-                  switch (updates.type) {
-                    case 'checkbox':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'checkbox' as const,
-                        options: [{ id: uuidv4(), label: 'Option 1' }],
-                      } as CheckboxQuestion;
-                    case 'radio':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'radio' as const,
-                        options: [{ id: uuidv4(), label: 'Option 1' }],
-                      } as RadioQuestion;
-                    case 'markdown':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'markdown' as const,
-                        content: '',
-                      } as MarkdownQuestion;
-                    default:
-                      return question;
-                  }
-                }
-                // Same type, safe to spread
-                return { ...question, ...updates } as TextQuestion;
-              }
-              case 'checkbox': {
-                if (updates.type && updates.type !== 'checkbox') {
-                  // Handle type change
-                  switch (updates.type) {
-                    case 'text':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'text' as const,
-                        placeholder: 'Enter your answer',
-                      } as TextQuestion;
-                    case 'radio':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'radio' as const,
-                      } as RadioQuestion;
-                    case 'markdown':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'markdown' as const,
-                        content: '',
-                      } as MarkdownQuestion;
-                    default:
-                      return question;
-                  }
-                }
-                // Same type, safe to spread
-                return { ...question, ...updates } as CheckboxQuestion;
-              }
-              case 'radio': {
-                if (updates.type && updates.type !== 'radio') {
-                  // Handle type change
-                  switch (updates.type) {
-                    case 'text':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'text' as const,
-                        placeholder: 'Enter your answer',
-                      } as TextQuestion;
-                    case 'checkbox':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'checkbox' as const,
-                      } as CheckboxQuestion;
-                    case 'markdown':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'markdown' as const,
-                        content: '',
-                      } as MarkdownQuestion;
-                    default:
-                      return question;
-                  }
-                }
-                // Same type, safe to spread
-                return { ...question, ...updates } as RadioQuestion;
-              }
-              case 'markdown': {
-                if (updates.type && updates.type !== 'markdown') {
-                  // Handle type change
-                  switch (updates.type) {
-                    case 'text':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'text' as const,
-                        placeholder: 'Enter your answer',
-                      } as TextQuestion;
-                    case 'checkbox':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'checkbox' as const,
-                        options: [{ id: uuidv4(), label: 'Option 1' }],
-                      } as CheckboxQuestion;
-                    case 'radio':
-                      return {
-                        ...question,
-                        ...updates,
-                        type: 'radio' as const,
-                        options: [{ id: uuidv4(), label: 'Option 1' }],
-                      } as RadioQuestion;
-                    default:
-                      return question;
-                  }
-                }
-                // Same type, safe to spread
-                return { ...question, ...updates } as MarkdownQuestion;
-              }
-              default:
-                return question;
-            }
-          })();
-
-          return updatedQuestion;
-        }),
-      };
+    setSections(prev => prev.map(section => section.id !== sectionId ? section : {
+      ...section,
+      questions: section.questions.map(q => q.id === questionId ? ({ ...q, ...updates } as Question) : q),
     }));
+  };
+
+  const setQuestionType = (sectionId: string, questionId: string, type: Question['type']) => {
+    setSections(prev => prev.map(section => section.id !== sectionId ? section : {
+      ...section,
+      questions: section.questions.map(q => q.id === questionId ? changeQuestionType(q, type) : q),
+    }));
+  };
+
+  const togglePreview = (questionId: string) => {
+    setPreviewing(prev => {
+      const next = new Set(prev);
+      if (!next.delete(questionId)) next.add(questionId);
+      return next;
+    });
   };
 
   const addOption = (sectionId: string, questionId: string) => {
@@ -321,32 +202,63 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
             {section.questions.map(question => (
               <div key={question.id} className="border-l-4 pl-4 space-y-2">
                 <div className="space-y-2">
-                  <div className="flex justify-between items-center">
-                    <label className="block text-sm font-medium text-gray-700">Question Label (supports markdown):</label>
-                    <button
-                      type="button"
-                      onClick={() => deleteQuestion(section.id, question.id)}
-                      className="text-red-500 hover:text-red-700"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={question.type}
+                      onChange={(e) => setQuestionType(section.id, question.id, e.target.value as Question['type'])}
+                      className="text-sm border rounded p-1"
+                      aria-label="Question type"
                     >
-                      Delete
-                    </button>
+                      {QUESTION_TYPES.map(type => (
+                        <option key={type} value={type}>{QUESTION_TYPE_LABELS[type]}</option>
+                      ))}
+                    </select>
+                    <div className="ml-auto flex items-center gap-3">
+                      <div className="flex rounded border text-xs overflow-hidden" role="group" aria-label="Write or preview">
+                        {(['Write', 'Preview'] as const).map(mode => {
+                          const active = (mode === 'Preview') === previewing.has(question.id);
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => !active && togglePreview(question.id)}
+                              aria-pressed={active}
+                              className={`px-2 py-1 ${active ? 'bg-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                            >
+                              {mode}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => deleteQuestion(section.id, question.id)}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                  <textarea
-                    value={question.label}
-                    onChange={(e) => updateQuestion(section.id, question.id, { label: e.target.value })}
-                    className="w-full border p-2 h-16"
-                    placeholder="Enter question label here..."
-                  />
+                  <label className="block text-sm font-medium text-gray-700">
+                    {question.type === 'markdown' ? 'Text shown to clients:' : 'Question text:'}
+                  </label>
+                  {previewing.has(question.id) ? (
+                    <div className="border rounded p-3 text-sm text-gray-700 bg-gray-50 max-h-[60vh] overflow-y-auto">
+                      {visibleText(question).trim()
+                        ? <FormMarkdown>{visibleText(question)}</FormMarkdown>
+                        : <span className="text-gray-400 italic">Nothing written yet</span>}
+                    </div>
+                  ) : (
+                    <AutoGrowTextarea
+                      value={question.type === 'markdown' ? question.content : question.label}
+                      onChange={(e) => updateQuestion(section.id, question.id,
+                        question.type === 'markdown' ? { content: e.target.value } : { label: e.target.value })}
+                      className="w-full border rounded p-2 text-sm"
+                      placeholder="Enter the text here..."
+                    />
+                  )}
                   <p className="text-xs text-gray-500">Leave a blank line between paragraphs. Lines typed one under another stay on their own lines.</p>
                 </div>
-                
-                {question.type === 'markdown' && (
-                  <textarea
-                    value={(question as MarkdownQuestion).content}
-                    onChange={(e) => updateQuestion(section.id, question.id, { content: e.target.value })}
-                    className="w-full h-32"
-                  />
-                )}
                 
                 {question.type === 'text' && (
                   <div className="space-y-2">
@@ -458,49 +370,17 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
             ))}
           </div>
           
-          <div className="flex space-x-2">
-            <button
-              type="button"
-              onClick={() => addQuestion(section.id, 'text')}
-              className="text-sm text-accent hover:text-accent-dark"
-            >
-              + Text
-            </button>
-            <button
-              type="button"
-              onClick={() => addQuestion(section.id, 'checkbox')}
-              className="text-sm text-accent hover:text-accent-dark"
-            >
-              + Checkbox
-            </button>
-            <button
-              type="button"
-              onClick={() => addQuestion(section.id, 'radio')}
-              className="text-sm text-accent hover:text-accent-dark"
-            >
-              + Radio
-            </button>
-            <button
-              type="button"
-              onClick={() => addQuestion(section.id, 'markdown')}
-              className="text-sm text-accent hover:text-accent-dark"
-            >
-              + Markdown
-            </button>
-            <button
-              type="button"
-              onClick={() => addQuestion(section.id, 'dropdown')}
-              className="text-sm text-accent hover:text-accent-dark"
-            >
-              + Dropdown
-            </button>
-            <button
-              type="button"
-              onClick={() => addQuestion(section.id, 'yes-no')}
-              className="text-sm text-accent hover:text-accent-dark"
-            >
-              + Yes/No
-            </button>
+          <div className="flex flex-wrap gap-x-3 gap-y-1">
+            {QUESTION_TYPES.map(type => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => addQuestion(section.id, type)}
+                className="text-sm text-accent hover:text-accent-dark"
+              >
+                + {QUESTION_TYPE_LABELS[type]}
+              </button>
+            ))}
           </div>
         </div>
       ))}

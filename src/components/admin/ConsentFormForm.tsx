@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import FormBuilder from './FormBuilder';
+import ConsentFormRenderer from '@/components/booking/ConsentFormRenderer';
 import { ConsentForm } from '@/types/consentForm';
 
 interface Service {
@@ -24,6 +25,7 @@ interface ConsentFormFormProps {
 }
 
 export default function ConsentFormForm({ categories, onSubmit, onCancel, initialData }: ConsentFormFormProps) {
+    const [view, setView] = useState<'edit' | 'preview'>('edit');
     const [formData, setFormData] = useState<ConsentForm>({
         id: initialData?.id || '',
         title: initialData?.title || '',
@@ -100,15 +102,35 @@ export default function ConsentFormForm({ categories, onSubmit, onCancel, initia
             </div>
 
             <div className="flex-1 min-h-0">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Form Content
-                </label>
-                <div className="relative">
+                <div className="flex justify-between items-center mb-2">
+                    <span className="block text-sm font-medium text-gray-700">Form Content</span>
+                    <div className="flex rounded border text-sm overflow-hidden" role="group" aria-label="Edit or preview the form">
+                        {([['edit', 'Edit'], ['preview', 'Preview as client']] as const).map(([mode, label]) => (
+                            <button
+                                key={mode}
+                                type="button"
+                                onClick={() => setView(mode)}
+                                aria-pressed={view === mode}
+                                className={`px-3 py-1 ${view === mode ? 'bg-accent text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                {/* Kept mounted while previewing, so switching back keeps per-question state */}
+                <div className={`relative ${view === 'edit' ? '' : 'hidden'}`}>
                     <FormBuilder
                         initialData={formData}
                         onChange={(sections) => setFormData(prev => ({ ...prev, sections }))}
                     />
                 </div>
+                {view === 'preview' && (
+                    <div className="border rounded-lg p-4 bg-white">
+                        <p className="text-xs text-gray-500 mb-4">What clients will see, including unsaved changes. Answers here aren&apos;t saved.</p>
+                        <ConsentFormRenderer form={formData} onChange={() => { }} />
+                    </div>
+                )}
             </div>
 
             <div>
