@@ -337,6 +337,7 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
                     className="w-full border p-2 h-16"
                     placeholder="Enter question label here..."
                   />
+                  <p className="text-xs text-gray-500">Leave a blank line between paragraphs. Lines typed one under another stay on their own lines.</p>
                 </div>
                 
                 {question.type === 'markdown' && (
@@ -359,32 +360,11 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
                         value={(question as TextQuestion).placeholder || ''}
                       />
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Markdown Content (optional):</label>
-                      <textarea
-                        placeholder="Enter markdown content here..."
-                        onChange={(e) => updateQuestion(section.id, question.id, { content: e.target.value })}
-                        className="w-full border p-2 h-32"
-                        value={(question as TextQuestion).content || ''}
-                      />
-                      <p className="text-xs text-gray-500 mt-1">You can use markdown formatting for line breaks, lists, etc.</p>
-                    </div>
                   </div>
                 )}
                 
                 {(question.type === 'checkbox' || question.type === 'radio') && (
                   <div className="space-y-2">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Markdown Content (optional):</label>
-                      <textarea
-                        placeholder="Enter markdown content here..."
-                        onChange={(e) => updateQuestion(section.id, question.id, { content: e.target.value })}
-                        className="w-full border p-2 h-32"
-                        value={(question as any).content || ''}
-                      />
-                      <p className="text-xs text-gray-500 mt-1">You can use markdown formatting for line breaks, lists, etc.</p>
-                    </div>
-                    
                     {(question as CheckboxQuestion | RadioQuestion).options.map(option => (
                       <div key={option.id} className="flex items-center">
                         <input
@@ -417,17 +397,6 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
                 
                 {question.type === 'dropdown' && (
                   <div className="space-y-2">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Markdown Content (optional):</label>
-                      <textarea
-                        placeholder="Enter markdown content here..."
-                        onChange={(e) => updateQuestion(section.id, question.id, { content: e.target.value })}
-                        className="w-full border p-2 h-32"
-                        value={(question as any).content || ''}
-                      />
-                      <p className="text-xs text-gray-500 mt-1">You can use markdown formatting for line breaks, lists, etc.</p>
-                    </div>
-                    
                     <select className="w-full p-2 border rounded" disabled>
                       <option>Select an option...</option>
                       {(question as any).options?.map((option: any) => (
@@ -464,17 +433,6 @@ export default function FormBuilder({ initialData, onChange }: FormBuilderProps)
                 
                 {question.type === 'yes-no' && (
                   <div className="space-y-2">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Markdown Content (optional):</label>
-                      <textarea
-                        placeholder="Enter markdown content here..."
-                        onChange={(e) => updateQuestion(section.id, question.id, { content: e.target.value })}
-                        className="w-full border p-2 h-32"
-                        value={(question as any).content || ''}
-                      />
-                      <p className="text-xs text-gray-500 mt-1">You can use markdown formatting for line breaks, lists, etc.</p>
-                    </div>
-                    
                     <div className="flex items-center space-x-4 mt-2">
                       <div className="flex items-center">
                         <input type="radio" disabled className="mr-1" />
