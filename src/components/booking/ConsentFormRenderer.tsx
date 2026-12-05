@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import ReactMarkdown from 'react-markdown';
+import FormMarkdown from './FormMarkdown';
 import { ConsentForm, Question } from '@/types/consentForm';
 
 // Extended Question types to include dropdown
@@ -106,7 +106,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
           <div>
             {question.content && (
               <div className="prose prose-sm max-w-none mb-2">
-                <ReactMarkdown>{question.content}</ReactMarkdown>
+                <FormMarkdown>{question.content}</FormMarkdown>
               </div>
             )}
             <input
@@ -125,7 +125,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
           <div className="space-y-2">
             {question.content && (
               <div className="prose prose-sm max-w-none mb-2">
-                <ReactMarkdown>{question.content}</ReactMarkdown>
+                <FormMarkdown>{question.content}</FormMarkdown>
               </div>
             )}
             {question.options.map(option => (
@@ -144,7 +144,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
                   className="h-4 w-4 text-accent focus:ring-accent border-gray-300 rounded"
                 />
                 <span className="text-gray-700 prose prose-sm max-w-none">
-                  <ReactMarkdown>{option.label}</ReactMarkdown>
+                  <FormMarkdown>{option.label}</FormMarkdown>
                 </span>
               </label>
             ))}
@@ -156,7 +156,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
           <div className="space-y-2">
             {question.content && (
               <div className="prose prose-sm max-w-none mb-2">
-                <ReactMarkdown>{question.content}</ReactMarkdown>
+                <FormMarkdown>{question.content}</FormMarkdown>
               </div>
             )}
             {question.options.map(option => (
@@ -171,7 +171,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
                   className="h-4 w-4 text-accent focus:ring-accent border-gray-300"
                 />
                 <span className="text-gray-700 prose prose-sm max-w-none">
-                  <ReactMarkdown>{option.label}</ReactMarkdown>
+                  <FormMarkdown>{option.label}</FormMarkdown>
                 </span>
               </label>
             ))}
@@ -183,7 +183,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
           <div>
             {question.content && (
               <div className="prose prose-sm max-w-none mb-2">
-                <ReactMarkdown>{question.content}</ReactMarkdown>
+                <FormMarkdown>{question.content}</FormMarkdown>
               </div>
             )}
             <select
@@ -207,7 +207,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
           <div>
             {question.content && (
               <div className="prose prose-sm max-w-none mb-2">
-                <ReactMarkdown>{question.content}</ReactMarkdown>
+                <FormMarkdown>{question.content}</FormMarkdown>
               </div>
             )}
             <div className="flex space-x-4">
@@ -222,7 +222,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
                   className="h-4 w-4 text-accent focus:ring-accent border-gray-300"
                 />
                 <span className="text-gray-700 prose prose-sm max-w-none">
-                  <ReactMarkdown>Yes</ReactMarkdown>
+                  <FormMarkdown>Yes</FormMarkdown>
                 </span>
               </label>
               <label className="flex items-center space-x-2">
@@ -236,7 +236,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
                   className="h-4 w-4 text-accent focus:ring-accent border-gray-300"
                 />
                 <span className="text-gray-700 prose prose-sm max-w-none">
-                  <ReactMarkdown>No</ReactMarkdown>
+                  <FormMarkdown>No</FormMarkdown>
                 </span>
               </label>
             </div>
@@ -246,7 +246,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
       case 'markdown':
         return (
           <div className="prose prose-sm max-w-none">
-            <ReactMarkdown>{question.content}</ReactMarkdown>
+            <FormMarkdown>{question.content}</FormMarkdown>
           </div>
         );
 
@@ -260,7 +260,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
     return (
       <div className="space-y-4">
         <div className="prose prose-sm max-w-none">
-          <ReactMarkdown>{form.content}</ReactMarkdown>
+          <FormMarkdown>{form.content}</FormMarkdown>
         </div>
         <label className="flex items-center space-x-2">
           <input
@@ -271,7 +271,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
             className="h-4 w-4 text-accent focus:ring-accent border-gray-300 rounded"
           />
           <span className="text-gray-700 prose prose-sm max-w-none">
-            <ReactMarkdown>I have read and agree to the above terms</ReactMarkdown>
+            <FormMarkdown>I have read and agree to the above terms</FormMarkdown>
           </span>
         </label>
       </div>
@@ -300,7 +300,7 @@ export default function ConsentFormRenderer({ form, onChange, responses = {}, ca
                   <div className="flex items-baseline">
                     {question.label && question.label.trim() !== '' && (
                       <label className="block text-sm font-medium text-gray-700 prose prose-sm max-w-none">
-                        <ReactMarkdown>{question.label}</ReactMarkdown>
+                        <FormMarkdown>{question.label}</FormMarkdown>
                       </label>
                     )}
                     {question.required && <span className="text-red-500 ml-1">*</span>}
