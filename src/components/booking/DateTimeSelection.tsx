@@ -85,6 +85,10 @@ export default function DateTimeSelection({
   const autoAdvanceCount = useRef(0);
   const [noAvailabilityFound, setNoAvailabilityFound] = useState(false);
 
+  // Depend on strings, not the Date objects and addon array that are rebuilt every render:
+  // those made this effect refetch after every response, in an endless loop.
+  const addonsKey = addons.join(',');
+
   // One request loads the whole visible month; those same slots are used when a day is picked.
   useEffect(() => {
     let active = true;
@@ -92,12 +96,12 @@ export default function DateTimeSelection({
       setCheckingDates(true);
       setError(null);
       const params = new URLSearchParams({
-        start: format(monthStart, 'yyyy-MM-dd'),
-        end: format(monthEnd, 'yyyy-MM-dd'),
+        start: format(startOfMonth(currentMonth), 'yyyy-MM-dd'),
+        end: format(endOfMonth(currentMonth), 'yyyy-MM-dd'),
         staffId,
         serviceId,
         ...(variationId && { variationId }),
-        ...(addons.length > 0 && { addons: addons.join(',') }),
+        ...(addonsKey && { addons: addonsKey }),
       });
 
       try {
@@ -119,12 +123,12 @@ export default function DateTimeSelection({
 
     void load();
     return () => { active = false; };
-  }, [currentMonth, serviceId, variationId, staffId, addons, monthKey, monthStart, monthEnd, reloadKey]);
+  }, [currentMonth, serviceId, variationId, staffId, addonsKey, monthKey, reloadKey]);
 
   useEffect(() => {
     if (!autoPick.current || checkingDates || loadedMonth !== monthKey) return;
 
-    const firstAvailable = eachDayOfInterval({ start: monthStart, end: monthEnd })
+    const firstAvailable = eachDayOfInterval({ start: startOfMonth(currentMonth), end: endOfMonth(currentMonth) })
       .find(date => (slotsByDate[format(date, 'yyyy-MM-dd')] ?? []).length > 0);
 
     if (firstAvailable) {
@@ -137,7 +141,7 @@ export default function DateTimeSelection({
       autoPick.current = false;
       setNoAvailabilityFound(true);
     }
-  }, [checkingDates, loadedMonth, monthKey, monthStart, monthEnd, slotsByDate, canGoToNextMonth]);
+  }, [checkingDates, loadedMonth, monthKey, currentMonth, slotsByDate, canGoToNextMonth]);
 
   const changeMonth = (delta: number) => {
     autoPick.current = false;

@@ -381,8 +381,12 @@ export async function getStaffMembers(variationId: string): Promise<StaffMember[
     const { object } = await client.catalog.object.get({ objectId: variationId });
     const variation = object ? pickVariation(object, variationId) : null;
     const teamMemberIds = variation?.itemVariationData?.teamMemberIds ?? [];
-    const staff = await Promise.all(teamMemberIds.map(getStaffById));
-    const activeStaff = staff.filter(isPresent).filter(member => member.isActive);
+    // One team member Square can't return (e.g. no booking profile) shouldn't hide everyone else
+    const staff = await Promise.allSettled(teamMemberIds.map(getStaffById));
+    const activeStaff = staff
+        .map(result => result.status === 'fulfilled' ? result.value : null)
+        .filter(isPresent)
+        .filter(member => member.isActive);
     return staffByVariationCache.set(variationId, activeStaff);
 }
 
@@ -496,11 +500,22 @@ export async function getAvailableTimeSlotsInRange(params: AvailabilityParams): 
     const staffIds = isAnyStaff ? staffMembers.map(member => member.id) : [params.staffId];
     if (staffIds.length === 0) return [];
 
+    // Square rejects a range that starts in the past ("Bookings can only be made in the future"),
+    // and a calendar month usually does, so search from now and keep the window at least a day long.
+    const range = clinicDayRange(params.startDate, params.endDate);
+    const rangeEndMs = Date.parse(range.endAt);
+    const searchStartMs = Math.max(Date.parse(range.startAt), Date.now() + MS_PER_MINUTE);
+    if (searchStartMs >= rangeEndMs) return [];
+    const searchEndMs = Math.max(rangeEndMs, searchStartMs + 24 * 60 * MS_PER_MINUTE);
+
     const durationMs = await totalDurationMs(service.duration, params.addonIds);
     const result = await client.bookings.searchAvailability({
         query: {
             filter: {
-                startAtRange: clinicDayRange(params.startDate, params.endDate),
+                startAtRange: {
+                    startAt: new Date(searchStartMs).toISOString(),
+                    endAt: new Date(searchEndMs).toISOString(),
+                },
                 locationId: squareLocationId(),
                 segmentFilters: [{
                     serviceVariationId: service.variationId,
@@ -510,9 +525,9 @@ export async function getAvailableTimeSlotsInRange(params: AvailabilityParams): 
         },
     });
 
-    const slots = (result.availabilities ?? []).flatMap(availability =>
-        availabilitySlot(availability, durationMs, isAnyStaff ? undefined : params.staffId)
-    );
+    const slots = (result.availabilities ?? [])
+        .flatMap(availability => availabilitySlot(availability, durationMs, isAnyStaff ? undefined : params.staffId))
+        .filter(slot => Date.parse(slot.startTime) < rangeEndMs);
     return isAnyStaff ? uniqueStaffSlots(slots, staffMembers) : slots;
 }
 
