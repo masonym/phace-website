@@ -17,9 +17,10 @@ import { dynamoDb as docClient } from '@/lib/aws-config';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** A stored item keeps the form's ID in the sort key `sk`, not in `id` */
 function serializeForm(input: unknown) {
-    const form = normalizeConsentForm(input);
     const item = isRecord(input) ? input : {};
+    const form = normalizeConsentForm({ ...item, id: item.sk });
     return {
         ...form,
         createdAt: typeof item.createdAt === 'string' ? item.createdAt : undefined,
