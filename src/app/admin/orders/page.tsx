@@ -1,4 +1,4 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 import OrderManager from '@/components/admin/OrderManager';
 
 export const metadata: Metadata = {

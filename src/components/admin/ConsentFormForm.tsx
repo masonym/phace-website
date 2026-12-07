@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import FormBuilder from './FormBuilder';
 import ConsentFormRenderer from '@/components/booking/ConsentFormRenderer';
-import { ConsentForm } from '@/types/consentForm';
+import type { ConsentForm } from '@/types/consentForm';
 
 interface Service {
     id: string;

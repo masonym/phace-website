@@ -60,6 +60,14 @@ const services = [
   }
 ]
 
+function bookingHref(service: (typeof services)[number]) {
+  if ('bookingUrl' in service && service.bookingUrl) return service.bookingUrl
+  if ('bookingCategory' in service && service.bookingCategory) {
+    return `/book?category=${encodeURIComponent(service.bookingCategory)}`
+  }
+  return '/book'
+}
+
 export function Services() {
   return (
     <section className="py-20 bg-background">
@@ -104,13 +112,7 @@ export function Services() {
                       Learn More →
                     </Link>}
                     <Link 
-                      href={
-                        'bookingUrl' in service && service.bookingUrl
-                          ? service.bookingUrl
-                          : 'bookingCategory' in service && service.bookingCategory
-                            ? `/book?category=${encodeURIComponent(service.bookingCategory)}`
-                            : '/book'
-                      }
+                      href={bookingHref(service)}
                       {...('bookingUrl' in service && service.bookingUrl ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
                       className="inline-flex items-center justify-center px-6 py-3 text-base font-medium text-slate-800 bg-transparent border-2 border-slate-800 hover:bg-slate-50 rounded-md transition duration-150 ease-in-out"
                     >

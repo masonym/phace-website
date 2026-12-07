@@ -1,22 +1,62 @@
 
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 import { ProductService } from '@/lib/services/productService';
-import { cannotShipMessage, findUnshippableItems, resolveOrderDiscount } from '@/lib/services/orderDiscountService';
+import { buildStoreOrder, cannotShipMessage, findUnshippableItems } from '@/lib/services/orderDiscountService';
+import type { OrderItemInput } from '@/lib/services/orderDiscountService';
 import { SimpleCouponService } from '@/lib/services/simpleCouponService';
-import { EmailService, OrderConfirmationData } from '@/lib/services/emailService';
-import { SquareClient, SquareEnvironment } from "square";
-import { shippingCents } from '@/lib/utils/shipping';
+import type { OrderConfirmationData } from '@/lib/services/emailService';
+import { EmailService } from '@/lib/services/emailService';
+import { squareClient } from '@/lib/services/squareClient';
+import type { Square } from 'square';
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === "production"
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
+
+type CheckoutItemInput = OrderItemInput;
+
+interface CheckoutAddressInput {
+    name: string;
+    email: string;
+    phone: string;
+    street: string;
+    city: string;
+    state: string;
+    zipCode: string;
+}
+
+interface SquarePaymentRequest {
+    sourceId: string;
+    currency: Square.Currency;
+    items: CheckoutItemInput[];
+    shippingAddress: CheckoutAddressInput;
+    locationId?: string;
+    fulfillmentMethod: 'shipping' | 'pickup';
+    discount?: { code?: string };
+    paymentMethod?: string;
+    amount?: number;
+    afterpayAmountCents?: number;
+}
+
+interface SquareErrorDetails {
+    code?: string;
+    category?: string;
+    detail?: string;
+}
+
+interface SquareFailure {
+    body?: {
+        errors?: SquareErrorDetails[];
+        payment?: { id?: string; status?: string };
+    };
+    errors?: SquareErrorDetails[];
+    message?: string;
+}
+
+const errorDetails = (error: unknown): SquareFailure =>
+    typeof error === 'object' && error !== null ? error as SquareFailure : {};
 
 export async function POST(req: NextRequest) {
-    const body = await req.json();
+    const body = await req.json() as SquarePaymentRequest;
     const {
         sourceId,
         currency,
@@ -44,102 +84,37 @@ export async function POST(req: NextRequest) {
             }
         }
 
-        const order: any = {
-                locationId,
-                pricingOptions: {
-                    autoApplyDiscounts: true,
-                    autoApplyTaxes: true,
-                },
-                lineItems: items.map((item: any) => ({
-                    // Use Square catalog variation ID so pricing rules/discounts auto-apply
-                    catalogObjectId: item.catalogObjectId || item.variationId,
-                    quantity: item.quantity.toString(),
-                })),
-        };
+        const effectiveLocationId = locationId ?? process.env.SQUARE_LOCATION_ID ?? process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID;
+        if (!effectiveLocationId) throw new Error('Square locationId is missing.');
 
-        // Only the coupon code is taken from the browser; the amount is worked out here
-        const resolvedDiscount = await resolveOrderDiscount(items, discount?.code);
-        if (resolvedDiscount) {
-            order.discounts = [
-                {
-                    name: `${resolvedDiscount.name} (${resolvedDiscount.code})`,
-                    type: 'FIXED_AMOUNT',
-                    amountMoney: {
-                        amount: BigInt(Math.round(resolvedDiscount.discountAmount * 100)), // discount amount in cents
-                        currency,
-                    },
-                    scope: 'ORDER',
-                }
-            ];
-        }
-
-        if (fulfillmentMethod === 'shipping') {
-            const shippingCharge = shippingCents();
-            if (shippingCharge > 0) {
-                order.serviceCharges = [
-                    {
-                        name: 'Shipping',
-                        amountMoney: {
-                            amount: BigInt(shippingCharge),
-                            currency: 'CAD',
-                        },
-                        calculationPhase: 'TOTAL_PHASE',
-                    },
-                ];
-            }
-            order.fulfillments = [
-                {
-                    type: 'SHIPMENT' as any,
-                    state: 'PROPOSED' as any,
-                    shipmentDetails: {
-                        recipient: {
-                            displayName: shippingAddress.name,
-                            address: {
-                                addressLine1: shippingAddress.street,
-                                locality: shippingAddress.city,
-                                administrativeDistrictLevel1: shippingAddress.state,
-                                postalCode: shippingAddress.zipCode,
-                                country: 'CA' as any,
-                            },
-                        },
-                    },
-                },
-            ];
-        } else { // pickup
-            order.fulfillments = [
-                {
-                    type: 'PICKUP' as any,
-                    state: 'PROPOSED' as any,
-                    pickupDetails: {
-                        recipient: {
-                            displayName: shippingAddress.name,
-                        },
-                        isCurbsidePickup: false,
-                        note: 'Order ready for pickup.',
-                        scheduleType: 'ASAP',
-                    }
-                },
-            ];
-        }
+        const { order, resolvedDiscount } = await buildStoreOrder({
+            items,
+            currency,
+            locationId: effectiveLocationId,
+            fulfillmentMethod,
+            discountCode: discount?.code,
+            shippingAddress,
+            includeFulfillment: true,
+        });
 
         const orderResponse = await client.orders.create({ order });
+        const squareOrder = orderResponse.order;
+        const orderId = squareOrder?.id;
+        const totalAmount = squareOrder?.totalMoney?.amount;
 
-        const orderId = orderResponse.order?.id;
-        const totalAmount = orderResponse.order?.totalMoney?.amount;
-
-        if (!orderId || totalAmount === undefined) {
+        if (!squareOrder || !orderId || totalAmount === undefined) {
             throw new Error('Failed to create order with Square or retrieve total amount');
         }
         orderTotalCents = Number(totalAmount);
 
         // Pickup orders paid by card may come without an address
-        const address = shippingAddress.street?.trim()
+        const address: Square.Address | undefined = shippingAddress.street?.trim()
             ? {
                 addressLine1: shippingAddress.street,
                 locality: shippingAddress.city,
                 administrativeDistrictLevel1: shippingAddress.state,
                 postalCode: shippingAddress.zipCode,
-                country: 'CA' as any,
+                country: 'CA',
             }
             : undefined;
 
@@ -171,7 +146,7 @@ export async function POST(req: NextRequest) {
                 amount: totalAmount,
                 currency,
             },
-            locationId,
+            locationId: effectiveLocationId,
             orderId,
             customerId,
             shippingAddress: fulfillmentMethod === 'shipping' ? address : undefined,
@@ -187,7 +162,6 @@ export async function POST(req: NextRequest) {
         }
 
         // Send the customer's branded confirmation and the shop's new order alert via AWS SES
-        const squareOrder = orderResponse.order!;
         const formatMoney = (amount: bigint | null | undefined) =>
             `$${((Number(amount ?? BigInt(0))) / 100).toFixed(2)} CAD`;
 
@@ -200,6 +174,9 @@ export async function POST(req: NextRequest) {
 
         const discountAmount = squareOrder.totalDiscountMoney?.amount;
         const shippingAmount = squareOrder.totalServiceChargeMoney?.amount;
+        let shippingFormatted: string | undefined;
+        if (shippingAmount && shippingAmount > BigInt(0)) shippingFormatted = formatMoney(shippingAmount);
+        else if (fulfillmentMethod === 'shipping') shippingFormatted = 'Free';
 
         const emailData: OrderConfirmationData = {
             orderId: orderId,
@@ -216,9 +193,7 @@ export async function POST(req: NextRequest) {
             discountFormatted: discountAmount && discountAmount > BigInt(0)
                 ? formatMoney(discountAmount)
                 : undefined,
-            shippingFormatted: shippingAmount && shippingAmount > BigInt(0)
-                ? formatMoney(shippingAmount)
-                : fulfillmentMethod === 'shipping' ? 'Free' : undefined,
+            shippingFormatted,
             totalFormatted: formatMoney(squareOrder.totalMoney?.amount),
             fulfillmentMethod: fulfillmentMethod === 'shipping' ? 'shipping' : 'pickup',
             shippingAddress: fulfillmentMethod === 'shipping' ? {
@@ -243,14 +218,15 @@ export async function POST(req: NextRequest) {
         }
 
         return NextResponse.json(JSON.parse(ProductService.safeStringify({ payment: paymentResponse.payment })));
-    } catch (error: any) {
+    } catch (error) {
+        const failure = errorDetails(error);
         const message =
-            error?.body?.errors?.[0]?.detail ||
-            error?.message ||
+            failure.body?.errors?.[0]?.detail ??
+            failure.message ??
             'An unexpected error occurred';
         // Structured so declines (e.g. Afterpay GENERIC_DECLINE) can be found in the server logs.
         // No customer details are logged, only what's needed to look the payment up in Square.
-        const failedPayment = error?.body?.payment;
+        const failedPayment = failure.body?.payment;
         console.error('[Square Payment Error]', JSON.stringify({
             stage,
             paymentMethod: paymentMethod ?? 'unknown',
@@ -262,10 +238,10 @@ export async function POST(req: NextRequest) {
             orderTotalCents: orderTotalCents ?? null,
             paymentId: failedPayment?.id ?? null,
             paymentStatus: failedPayment?.status ?? null,
-            errors: (error?.body?.errors ?? error?.errors ?? []).map((e: any) => ({
-                code: e?.code,
-                category: e?.category,
-                detail: e?.detail,
+            errors: (failure.body?.errors ?? failure.errors ?? []).map(e => ({
+                code: e.code,
+                category: e.category,
+                detail: e.detail,
             })),
             message,
         }));

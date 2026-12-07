@@ -1,17 +1,8 @@
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { dynamoDb } from '@/lib/aws-config';
 import { compare, hash } from 'bcryptjs';
 import { CognitoJwtVerifier } from "aws-jwt-verify";
 
-const ddbClient = new DynamoDBClient({
-    credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-    },
-    region: process.env.AWS_REGION!,
-});
-
-const dynamoDb = DynamoDBDocumentClient.from(ddbClient);
 const ADMIN_TABLE = 'phace-admin-users';
 
 interface AdminUser {

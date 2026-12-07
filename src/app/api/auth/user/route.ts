@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 import { GetUserCommand } from "@aws-sdk/client-cognito-identity-provider";
 import { cognitoClient } from '@/lib/aws-config';
 

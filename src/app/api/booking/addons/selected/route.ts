@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SquareBookingService } from '@/lib/services/squareBookingService';
+import { getAddonsByIds } from '@/lib/services/squareBookingService';
 
 export async function GET(request: Request) {
     try {
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
             );
         }
 
-        const addons = await SquareBookingService.getAddonsByIds(ids.split(','));
+        const addons = await getAddonsByIds(ids.split(','));
         return NextResponse.json(addons);
     } catch (error: any) {
         console.error('Error fetching selected addons:', error);

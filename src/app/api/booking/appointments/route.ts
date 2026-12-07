@@ -1,188 +1,74 @@
 import { NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
-import { parseISO, addMinutes } from 'date-fns';
-import { cookies } from 'next/headers';
-import { jwtDecode } from 'jwt-decode';
+import { z } from 'zod';
+import {
+    createAppointmentWithMultipleSegments,
+    SlotUnavailableError,
+} from '@/lib/services/squareBookingService';
 
-export async function POST(request: Request) {
-    try {
-        const data = await request.json();
+const consentAnswerSchema = z.object({
+    questionId: z.string(),
+    question: z.string(),
+    answer: z.string(),
+    timestamp: z.string(),
+});
 
-        // Get user ID from auth token if available
-        let userId = null;
-        const cookieStore = cookies();
-        const token = cookieStore.get('token');
-        if (token) {
-            try {
-                const decoded = jwtDecode(token.value);
-                userId = decoded.sub;
-            } catch (error) {
-                console.error('Error decoding token:', error);
-            }
-        }
+const bookingRequestSchema = z.object({
+    serviceId: z.string().min(1).optional(),
+    variationId: z.string().min(1).optional(),
+    staffId: z.string().min(1),
+    startTime: z.string().min(1),
+    clientName: z.string().min(1),
+    clientEmail: z.string().email(),
+    clientPhone: z.string().default(''),
+    notes: z.string().optional(),
+    addons: z.array(z.string()).default([]),
+    consentFormResponses: z.array(z.object({
+        formId: z.string(),
+        formTitle: z.string(),
+        responses: z.array(consentAnswerSchema),
+    })).default([]),
+    paymentNonce: z.string().optional(),
+}).refine(value => value.serviceId ?? value.variationId, {
+    message: 'Service ID or Variation ID is required',
+});
 
-        const {
-            serviceId,
-            serviceName,
-            variationId,
-            variationName,
-            variationVersion,
-            staffId,
-            staffName,
-            startTime,
-            clientName,
-            clientEmail,
-            clientPhone,
-            notes,
-            addons = [],
-            consentFormResponses = [],
-            paymentNonce,
-        } = data;
-
-        console.log('Raw request data:', data);
-        console.log('Extracted consent form responses:', consentFormResponses);
-        console.log('Received appointment data:', {
-            ...data,
-            consentFormResponses: JSON.stringify(consentFormResponses, null, 2)
-        });
-
-        // Validate required fields
-        if (!variationId && !serviceId) {
-            return NextResponse.json(
-                { error: 'Service ID or Variation ID is required' },
-                { status: 400 }
-            );
-        }
-
-        if (!staffId) {
-            return NextResponse.json({ error: 'Staff ID is required' }, { status: 400 });
-        }
-
-        if (!startTime) {
-            return NextResponse.json({ error: 'Start time is required' }, { status: 400 });
-        }
-
-        if (!clientName || !clientEmail) {
-            return NextResponse.json(
-                { error: 'Client name and email are required' },
-                { status: 400 }
-            );
-        }
-
-        // Use the variation ID if provided, otherwise use the service ID
-        const idToUse = variationId || serviceId;
-        const nameToUse = variationName ? `${serviceName} - ${variationName}` : serviceName;
-
-        // Get service details
-        const service = await SquareBookingService.getServiceById(idToUse);
-        if (!service) {
-            return NextResponse.json(
-                { error: 'Service not found' },
-                { status: 404 }
-            );
-        }
-
-        // Calculate total duration including addons
-        let totalDuration = parseInt(service.duration.toString(), 10) / 60000; // convert ms to minutes
-        let totalPrice = parseInt(service.price.toString(), 10);
-
-        if (addons.length > 0) {
-            const addonDetails = await SquareBookingService.getAddonsByIds(addons);
-            const validAddons = addonDetails.filter(addon => addon != null);
-            for (const addon of validAddons) {
-                totalDuration += parseInt(addon.duration.toString(), 10) / 60000;
-                totalPrice += parseInt(addon.price.toString(), 10);
-            }
-        }
-
-        // Calculate end time
-        const startDate = parseISO(startTime);
-        const endTime = addMinutes(startDate, totalDuration);
-        // Round UP endTime to the nearest hour if under 1 hour
-        if (totalDuration < 60) {
-            endTime.setMinutes(0);
-            endTime.setHours(endTime.getHours() + 1);
-        }
-
-        console.log('Appointment times:', {
-            startTime,
-            endTime: endTime.toISOString(),
-            totalDuration
-        });
-
-        // Check if the time slot is still available
-        const isAvailable = await SquareBookingService.checkTimeSlotAvailability(
-            staffId,
-            startTime,
-            endTime.toISOString(),
-            idToUse,
-        );
-
-        if (!isAvailable) {
-            return NextResponse.json(
-                { error: 'Selected time slot is no longer available' },
-                { status: 409 }
-            );
-        }
-
-        // Create the appointment in Square
-        const appointment = await SquareBookingService.createAppointmentWithMultipleSegments({
-            clientEmail,
-            clientName,
-            clientPhone,
-            staffId,
-            serviceId: idToUse,
-            serviceName: nameToUse,
-            variationVersion,
-            variationId,
-            addons,
-            startTime,
-            //endTime: endTime.toISOString(),
-            totalPrice,
-            totalDuration,
-            consentFormResponses,
-            notes,
-            paymentNonce,
-            //userId,  // Include userId if user is logged in
-        });
-
-        console.log('Created appointment with responses:', {
-            appointmentId: appointment.id,
-            consentFormResponses: JSON.stringify(appointment.consentFormResponses, null, 2)
-        });
-
-        // No need to send confirmation email as Square will handle this
-        // Square sends automatic confirmations based on the seller's settings
-
-        return NextResponse.json(appointment);
-    } catch (error: any) {
-        console.error('Error creating appointment:', error);
-        return NextResponse.json(
-            { error: error.message || 'Failed to create appointment' },
-            { status: 500 }
-        );
-    }
+function errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : 'Failed to create appointment';
 }
 
-//export async function PUT(request: Request) {
-//    try {
-//        const data = await request.json();
-//        const { appointmentId, status } = data;
-//
-//        if (!appointmentId || !status) {
-//            return NextResponse.json(
-//                { error: 'Appointment ID and status are required' },
-//                { status: 400 }
-//            );
-//        }
-//
-//        const appointment = await SquareBookingService.updateAppointmentStatus(appointmentId, status);
-//        return NextResponse.json(appointment);
-//    } catch (error: any) {
-//        console.error('Error updating appointment:', error);
-//        return NextResponse.json(
-//            { error: error.message || 'Failed to update appointment' },
-//            { status: 500 }
-//        );
-//    }
-//}
+export async function POST(request: Request) {
+    const parsed = bookingRequestSchema.safeParse(await request.json());
+    if (!parsed.success) {
+        return NextResponse.json(
+            { error: 'Invalid booking request', issues: parsed.error.flatten() },
+            { status: 400 }
+        );
+    }
+
+    const serviceId = parsed.data.variationId ?? parsed.data.serviceId;
+    if (!serviceId) {
+        return NextResponse.json({ error: 'Service ID or Variation ID is required' }, { status: 400 });
+    }
+
+    try {
+        const appointment = await createAppointmentWithMultipleSegments({
+            clientEmail: parsed.data.clientEmail,
+            clientName: parsed.data.clientName,
+            clientPhone: parsed.data.clientPhone,
+            staffId: parsed.data.staffId,
+            serviceId,
+            addons: parsed.data.addons,
+            startTime: parsed.data.startTime,
+            consentFormResponses: parsed.data.consentFormResponses,
+            notes: parsed.data.notes,
+            paymentNonce: parsed.data.paymentNonce,
+        });
+        return NextResponse.json(appointment);
+    } catch (error) {
+        if (error instanceof SlotUnavailableError) {
+            return NextResponse.json({ error: error.message }, { status: 409 });
+        }
+        console.error('Error creating appointment:', error);
+        return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
+    }
+}

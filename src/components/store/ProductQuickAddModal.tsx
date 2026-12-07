@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useCartContext } from '@/components/providers/CartProvider';
-import { Square } from 'square';
+import type { Square } from 'square';
 import Image from 'next/image';
 import { productPath } from '@/lib/utils/productUrl';
 import ProductWaitlistForm from './ProductWaitlistForm';

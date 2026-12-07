@@ -2,27 +2,28 @@
 
 import { useState, useEffect } from 'react';
 import ConsentFormRenderer from './ConsentFormRenderer';
-import { ConsentForm } from '@/types/consentForm';
+import type { ConsentForm } from '@/types/consentForm';
 import { normalizeConsentForm, isConsentFormComplete, formatConsentAnswers } from '@/lib/utils/consentForms';
+import type { ConsentFormValues } from '@/lib/utils/consentForms';
+import type { ConsentFormResponse } from '@/lib/services/squareBookingService';
 
 interface ConsentFormsProps {
   serviceId: string;
-  categoryId?: string; // Add categoryId prop
-  onSubmit: (data: Record<string, any>) => void;
+  onSubmit: (data: { consentFormResponses: ConsentFormResponse[] }) => void;
   /** Called when this service has no consent forms, so the step can be skipped */
   onNoForms?: () => void;
   onBack: () => void;
 }
 
-export default function ConsentForms({ serviceId, categoryId, onSubmit, onNoForms, onBack }: ConsentFormsProps) {
+export default function ConsentForms({ serviceId, onSubmit, onNoForms, onBack }: ConsentFormsProps) {
   const [forms, setForms] = useState<ConsentForm[]>([]);
   const [loading, setLoading] = useState(true);
-  const [formResponses, setFormResponses] = useState<Record<string, any>>({});
+  const [formResponses, setFormResponses] = useState<Record<string, ConsentFormValues>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const handleFormChange = (formId: string, responses: Record<string, any>) => {
+  const handleFormChange = (formId: string, responses: ConsentFormValues) => {
     setFormResponses(prev => ({
       ...prev,
       [formId]: responses,
@@ -38,12 +39,12 @@ export default function ConsentForms({ serviceId, categoryId, onSubmit, onNoForm
         if (!response.ok) {
           throw new Error('Failed to fetch consent forms');
         }
-        const data = await response.json();
+        const data = await response.json() as unknown;
         if (Array.isArray(data) && data.length === 0 && onNoForms) {
           onNoForms();
           return;
         }
-        setForms(data.map(normalizeConsentForm));
+        setForms(Array.isArray(data) ? data.map(normalizeConsentForm) : []);
       } catch (err) {
         console.error('Error fetching consent forms:', err);
         setLoadError('We couldn\'t load the consent forms for this service.');
@@ -52,7 +53,7 @@ export default function ConsentForms({ serviceId, categoryId, onSubmit, onNoForm
       }
     };
 
-    fetchForms();
+    void fetchForms();
     // onNoForms is a fresh function each render; only refetch when the service changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serviceId, reloadKey]);
@@ -145,7 +146,6 @@ export default function ConsentForms({ serviceId, categoryId, onSubmit, onNoForm
               <ConsentFormRenderer
                 key={form.id}
                 form={form}
-                categoryId={categoryId}
                 onChange={(responses) => handleFormChange(form.id, responses)}
                 responses={formResponses[form.id]}
               />

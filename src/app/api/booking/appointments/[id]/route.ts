@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
+import { getAppointmentById } from "@/lib/services/squareBookingService";
 
 // The Square SDK uses fetch, which Next caches by default; booking data must always be current
 export const fetchCache = 'force-no-store';
@@ -9,7 +10,7 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
-    const appointment = await SquareBookingService.getAppointmentById(params.id);
+    const appointment = await getAppointmentById(params.id);
 
     if (!appointment) {
       return NextResponse.json(

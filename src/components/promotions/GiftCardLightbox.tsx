@@ -36,13 +36,14 @@ export default function GiftCardLightbox({ isOpen, onClose }: GiftCardLightboxPr
         let handleTabKey: ((e: KeyboardEvent) => void) | null = null;
         
         if (focusableElements.length > 0) {
-            focusableElements[0].focus();
+            focusableElements.item(0)?.focus();
             
             handleTabKey = (e: KeyboardEvent) => {
                 if (e.key !== 'Tab') return;
                 
-                const firstElement = focusableElements[0];
-                const lastElement = focusableElements[focusableElements.length - 1];
+                const firstElement = focusableElements.item(0);
+                const lastElement = focusableElements.item(focusableElements.length - 1);
+                if (!firstElement || !lastElement) return;
                 
                 if (e.shiftKey) {
                     if (document.activeElement === firstElement) {

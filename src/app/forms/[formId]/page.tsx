@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import ConsentFormRenderer from '@/components/booking/ConsentFormRenderer';
-import { ConsentForm } from '@/types/consentForm';
+import type { ConsentForm } from '@/types/consentForm';
 import { normalizeConsentForm, isConsentFormComplete, formatConsentAnswers } from '@/lib/utils/consentForms';
 
 export default function AdHocConsentFormPage() {

@@ -269,6 +269,12 @@ export default function AdminPopupsPage() {
             startsAt: fromLocalInput(form.startsAt),
             endsAt: fromLocalInput(form.endsAt),
         });
+        let uploadLabel = 'Upload image';
+        if (uploading) uploadLabel = 'Uploading...';
+        else if (form.imageUrl) uploadLabel = 'Replace image';
+        let saveLabel = 'Save Changes';
+        if (saving) saveLabel = 'Saving...';
+        else if (editing === 'new') saveLabel = 'Create Popup';
 
         return (
             <div className="max-w-7xl mx-auto p-6">
@@ -351,7 +357,7 @@ export default function AdminPopupsPage() {
                                     disabled={uploading}
                                     className="px-4 py-2 border rounded-lg hover:bg-gray-50 disabled:opacity-50"
                                 >
-                                    {uploading ? 'Uploading...' : form.imageUrl ? 'Replace image' : 'Upload image'}
+                                    {uploadLabel}
                                 </button>
                                 {form.imageUrl && (
                                     <button type="button" onClick={() => update('imageUrl', '')} className="text-sm text-red-600 hover:underline">
@@ -431,7 +437,7 @@ export default function AdminPopupsPage() {
                                 disabled={saving || uploading}
                                 className="flex-1 bg-accent text-white py-3 px-6 rounded-lg hover:bg-accent/90 disabled:opacity-50"
                             >
-                                {saving ? 'Saving...' : editing === 'new' ? 'Create Popup' : 'Save Changes'}
+                                {saveLabel}
                             </button>
                             <button type="button" onClick={closeEditor} className="px-6 py-3 border rounded-lg hover:bg-gray-50">
                                 Cancel
@@ -474,15 +480,17 @@ export default function AdminPopupsPage() {
 
             {messageBanner}
 
-            {loadingList ? (
-                <p className="text-gray-500 py-8 text-center">Loading popups...</p>
-            ) : listError ? (
-                <p className="text-red-600 py-8 text-center">{listError}</p>
-            ) : popups.length === 0 ? (
-                <div className="bg-white border rounded-lg p-8 text-center text-gray-500">
-                    No popups yet. Create one to announce a sale, pre-order or holiday offer.
-                </div>
-            ) : (
+            {(() => {
+                if (loadingList) return <p className="text-gray-500 py-8 text-center">Loading popups...</p>;
+                if (listError) return <p className="text-red-600 py-8 text-center">{listError}</p>;
+                if (popups.length === 0) {
+                    return (
+                        <div className="bg-white border rounded-lg p-8 text-center text-gray-500">
+                            No popups yet. Create one to announce a sale, pre-order or holiday offer.
+                        </div>
+                    );
+                }
+                return (
                 <ul className="space-y-3">
                     {popups.map((popup) => {
                         const badge = STATUS_BADGES[popupStatus(popup)];
@@ -519,7 +527,8 @@ export default function AdminPopupsPage() {
                         );
                     })}
                 </ul>
-            )}
+                );
+            })()}
 
             <ConfirmDialog
                 isOpen={!!deleting}

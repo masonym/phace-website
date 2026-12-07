@@ -191,6 +191,46 @@ export default function AdminDiscountsPage() {
     }
   };
 
+  let submitLabel = editingCode ? 'Save Changes' : 'Create Coupon Code';
+  if (loading) submitLabel = editingCode ? 'Saving...' : 'Creating...';
+
+  let categoryPicker = (
+    <div className="max-h-56 overflow-y-auto border rounded-lg divide-y">
+      {categories.map((category) => (
+        <label key={category.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50">
+          <input
+            type="checkbox"
+            checked={formData.categoryIds.includes(category.id)}
+            onChange={() => toggleCategory(category.id)}
+          />
+          <span>{category.name}</span>
+          {category.parentName && (
+            <span className="text-xs text-gray-400">in {category.parentName}</span>
+          )}
+        </label>
+      ))}
+    </div>
+  );
+  if (categoriesError) categoryPicker = <p className="text-sm text-red-600">{categoriesError}</p>;
+  else if (categories.length === 0) categoryPicker = <p className="text-sm text-gray-500">Loading categories...</p>;
+
+  let b2g1Status = (
+    <p className="text-sm text-gray-700 mt-1">
+      <span className="px-2 py-0.5 mr-2 rounded text-xs bg-gray-100 text-gray-700">Off</span>
+      No promotion category is set.
+    </p>
+  );
+  if (!b2g1) b2g1Status = <p className="text-sm text-gray-500 mt-1">Loading...</p>;
+  else if (b2g1.categoryId) {
+    b2g1Status = (
+      <p className="text-sm text-gray-700 mt-1">
+        <span className="px-2 py-0.5 mr-2 rounded text-xs bg-green-100 text-green-800">On</span>
+        For every three items from <strong>{categoryLabel(b2g1.categoryId)}</strong> in an order, the cheapest is free.
+        No code is needed.
+      </p>
+    );
+  }
+
   return (
     <div className="max-w-6xl mx-auto p-6">
       <div className="max-w-2xl">
@@ -270,27 +310,7 @@ export default function AdminDiscountsPage() {
             <p className="text-sm text-gray-500 mb-2">
               Pick categories to limit this code to those products. Leave everything unchecked to apply it to the whole order.
             </p>
-            {categoriesError ? (
-              <p className="text-sm text-red-600">{categoriesError}</p>
-            ) : categories.length === 0 ? (
-              <p className="text-sm text-gray-500">Loading categories...</p>
-            ) : (
-              <div className="max-h-56 overflow-y-auto border rounded-lg divide-y">
-                {categories.map((category) => (
-                  <label key={category.id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50">
-                    <input
-                      type="checkbox"
-                      checked={formData.categoryIds.includes(category.id)}
-                      onChange={() => toggleCategory(category.id)}
-                    />
-                    <span>{category.name}</span>
-                    {category.parentName && (
-                      <span className="text-xs text-gray-400">in {category.parentName}</span>
-                    )}
-                  </label>
-                ))}
-              </div>
-            )}
+            {categoryPicker}
           </div>
 
           <div>
@@ -337,9 +357,7 @@ export default function AdminDiscountsPage() {
               disabled={loading}
               className="flex-1 bg-accent text-white py-3 px-6 rounded-lg hover:bg-accent/90 disabled:opacity-50"
             >
-              {editingCode
-                ? (loading ? 'Saving...' : 'Save Changes')
-                : (loading ? 'Creating...' : 'Create Coupon Code')}
+              {submitLabel}
             </button>
             {editingCode && (
               <button
@@ -365,20 +383,7 @@ export default function AdminDiscountsPage() {
 
         <section className="mt-8 p-5 bg-white border rounded-lg">
           <h2 className="text-lg font-semibold">Automatic promotion: Buy 2 Get 1 Free</h2>
-          {!b2g1 ? (
-            <p className="text-sm text-gray-500 mt-1">Loading...</p>
-          ) : b2g1.categoryId ? (
-            <p className="text-sm text-gray-700 mt-1">
-              <span className="px-2 py-0.5 mr-2 rounded text-xs bg-green-100 text-green-800">On</span>
-              For every three items from <strong>{categoryLabel(b2g1.categoryId)}</strong> in an order, the cheapest is free.
-              No code is needed.
-            </p>
-          ) : (
-            <p className="text-sm text-gray-700 mt-1">
-              <span className="px-2 py-0.5 mr-2 rounded text-xs bg-gray-100 text-gray-700">Off</span>
-              No promotion category is set.
-            </p>
-          )}
+          {b2g1Status}
           {b2g1?.previewMismatch && (
             <p className="text-sm text-amber-800 bg-amber-50 rounded-md px-3 py-2 mt-3">
               The cart preview and checkout are set to different promotion categories, so shoppers may see a different total
@@ -393,15 +398,22 @@ export default function AdminDiscountsPage() {
       <div className="mt-12">
         <h2 className="text-2xl font-bold mb-6">Existing Coupon Codes</h2>
         
-        {loadingCoupons ? (
-          <div className="text-center py-8">
-            <p className="text-gray-500">Loading existing coupons...</p>
-          </div>
-        ) : existingCoupons.length === 0 ? (
-          <div className="text-center py-8">
-            <p className="text-gray-500">No coupon codes created yet.</p>
-          </div>
-        ) : (
+        {(() => {
+          if (loadingCoupons) {
+            return (
+              <div className="text-center py-8">
+                <p className="text-gray-500">Loading existing coupons...</p>
+              </div>
+            );
+          }
+          if (existingCoupons.length === 0) {
+            return (
+              <div className="text-center py-8">
+                <p className="text-gray-500">No coupon codes created yet.</p>
+              </div>
+            );
+          }
+          return (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse border border-gray-300">
               <thead>
@@ -469,7 +481,8 @@ export default function AdminDiscountsPage() {
               </tbody>
             </table>
           </div>
-        )}
+          );
+        })()}
       </div>
 
       <ConfirmDialog

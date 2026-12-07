@@ -37,11 +37,12 @@ export default function TreatmentPage({ params }: Props) {
   const displayName = treatment.shortName ?? treatment.name
   const treatmentNameUpper = displayName.toUpperCase()
   // Opens booking on the treatment's Square category (by ID, else by name keyword), otherwise the category list
-  const bookHref = treatment.bookingCategoryId
-    ? `/book?step=service&categoryId=${encodeURIComponent(treatment.bookingCategoryId)}`
-    : treatment.bookingCategory
-      ? `/book?category=${encodeURIComponent(treatment.bookingCategory)}`
-      : "/book"
+  let bookHref = "/book"
+  if (treatment.bookingCategoryId) {
+    bookHref = `/book?step=service&categoryId=${encodeURIComponent(treatment.bookingCategoryId)}`
+  } else if (treatment.bookingCategory) {
+    bookHref = `/book?category=${encodeURIComponent(treatment.bookingCategory)}`
+  }
 
   return (
     <div className="min-h-screen bg-[#F8E7E1]">

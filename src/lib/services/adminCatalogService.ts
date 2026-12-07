@@ -1,16 +1,13 @@
-import { SquareClient, SquareEnvironment, Square } from 'square';
-import { SquareBookingService } from '@/lib/services/squareBookingService';
+import type { Square } from 'square';
+import { squareClient } from '@/lib/services/squareClient';
+
+import { getAllAddons } from '@/lib/services/squareBookingService';
 import { AdminBookingService, type AdminStaffMember } from '@/lib/services/adminBookingService';
 import { isBookableCategory } from '@/lib/config/booking';
 import { CATEGORIES_WITHOUT_ADDONS, getAllowedAddonIds } from '@/lib/config/addonConfig';
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === 'production'
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
+
 
 export interface AdminCategory {
     id: string;
@@ -96,7 +93,7 @@ export class AdminCatalogService {
         const [categories, items, rawAddons, staff] = await Promise.all([
             listTopLevelCategories(),
             listServiceItems(),
-            SquareBookingService.getAllAddons(),
+            getAllAddons(),
             AdminBookingService.listStaff(),
         ]);
 

@@ -21,6 +21,6 @@ describe('remarkLineBreaks', () => {
   it('leaves text without newlines alone', () => {
     const tree = { type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'One line' }] }] }
     remarkLineBreaks()(tree)
-    expect(tree.children[0].children).toEqual([{ type: 'text', value: 'One line' }])
+    expect(tree.children[0]?.children).toEqual([{ type: 'text', value: 'One line' }])
   })
 })

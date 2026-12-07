@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 import { previewCouponDiscount } from '@/lib/services/orderDiscountService';
-import { CartItem } from '@/types/product';
+import type { CartItem } from '@/types/product';
 
 interface ValidateDiscountRequest {
   code: string;
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
 
     // Price the cart from the Square catalog rather than trusting browser totals
     const items = cartItems.map((item) => ({
-      variationId: item.selectedVariation?.id,
+      variationId: item.variationId ?? undefined,
       quantity: item.quantity,
     }));
     const preview = await previewCouponDiscount(items, code);

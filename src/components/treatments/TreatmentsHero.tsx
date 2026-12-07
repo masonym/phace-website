@@ -18,7 +18,7 @@ export function TreatmentsHero() {
             advanced microneedling, Mesotherapy with Teosyal Redensity 1 for skin hydration and quality, and AlumierMD Chemical Peels to address various skin concerns.
           </p>
           <p className="text-xl text-gray-600">
-            Whether you're seeking to diminish wrinkles, reduce acne scars, improve skin tone, or achieve a radiant 
+            Whether you&apos;re seeking to diminish wrinkles, reduce acne scars, improve skin tone, or achieve a radiant 
             complexion, our expert team is dedicated to delivering exceptional results tailored to your unique needs.
           </p>
           <p className="text-xl text-gray-600 mt-6">

@@ -1,7 +1,8 @@
 import React from 'react'
+import '@testing-library/jest-dom'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { CartProvider, useCartContext } from '../CartProvider'
-import { Square } from 'square'
+import type { Square } from 'square'
 
 // Test component to access cart context
 const TestComponent = () => {
@@ -16,7 +17,6 @@ const TestComponent = () => {
           // Mock product with valid price
           const mockProduct: Square.CatalogObjectItem = {
             id: 'test-product-id',
-            type: 'ITEM',
             itemData: {
               name: 'Test Product',
               variations: []
@@ -25,11 +25,10 @@ const TestComponent = () => {
           
           const mockVariation: Square.CatalogObjectItemVariation = {
             id: 'test-variation-id',
-            type: 'ITEM_VARIATION',
             itemVariationData: {
               name: 'Regular',
               priceMoney: {
-                amount: '2000',
+                amount: BigInt(2000),
                 currency: 'CAD'
               },
               pricingType: 'FIXED_PRICING'
@@ -47,7 +46,6 @@ const TestComponent = () => {
           // Mock product with invalid price (0)
           const mockProduct: Square.CatalogObjectItem = {
             id: 'test-product-id-2',
-            type: 'ITEM',
             itemData: {
               name: 'Test Product 2',
               variations: []
@@ -56,11 +54,10 @@ const TestComponent = () => {
           
           const mockVariation: Square.CatalogObjectItemVariation = {
             id: 'test-variation-id-2',
-            type: 'ITEM_VARIATION',
             itemVariationData: {
               name: 'Regular',
               priceMoney: {
-                amount: '0',
+                amount: BigInt(0),
                 currency: 'CAD'
               },
               pricingType: 'FIXED_PRICING'
@@ -78,7 +75,6 @@ const TestComponent = () => {
           // Mock product with missing price
           const mockProduct: Square.CatalogObjectItem = {
             id: 'test-product-id-3',
-            type: 'ITEM',
             itemData: {
               name: 'Test Product 3',
               variations: []
@@ -87,7 +83,6 @@ const TestComponent = () => {
           
           const mockVariation: Square.CatalogObjectItemVariation = {
             id: 'test-variation-id-3',
-            type: 'ITEM_VARIATION',
             itemVariationData: {
               name: 'Regular',
               pricingType: 'FIXED_PRICING'
@@ -201,29 +196,26 @@ describe('CartProvider', () => {
   })
 
   describe('Cart Migration', () => {
-    it('should filter out items with invalid prices on load', () => {
+    it('loads valid normalized items and filters invalid prices', () => {
       // Mock localStorage with invalid cart items
       const invalidCart = [
         {
-          product: { id: 'valid-item' },
+          productId: 'valid-item',
+          variationId: 'var-1',
+          name: 'Valid item',
+          variationName: 'Regular',
+          categoryIds: [],
           quantity: 1,
-          selectedVariation: { id: 'var-1' },
-          basePrice: 20,
           price: 20
         },
         {
-          product: { id: 'invalid-item-1' },
+          productId: 'invalid-item-1',
+          variationId: 'var-2',
+          name: 'Invalid item',
+          variationName: 'Regular',
+          categoryIds: [],
           quantity: 1,
-          selectedVariation: { id: 'var-2' },
-          basePrice: 0,
           price: 0
-        },
-        {
-          product: { id: 'invalid-item-2' },
-          quantity: 1,
-          selectedVariation: { id: 'var-3' },
-          basePrice: undefined,
-          price: undefined
         }
       ]
       

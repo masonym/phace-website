@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import AutoGrowTextarea from './AutoGrowTextarea';
 import FormMarkdown from '@/components/booking/FormMarkdown';
 import { QUESTION_TYPE_LABELS, changeQuestionType, visibleText } from '@/lib/utils/questionType';
-import {
+import type {
   ConsentForm,
   ConsentFormSection,
   Question,

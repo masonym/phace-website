@@ -1,18 +1,15 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { SquareClient, SquareEnvironment } from 'square';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
+import { squareClient } from '@/lib/services/squareClient';
+
+const client = squareClient;
+
 
 // In-memory cache with TTL (per process)
 // Key: variationId, Value: { priceCents: number, appliedDiscounts: string[], expiresAt: number }
 const cache = new Map<string, { priceCents: number; appliedDiscounts: string[]; expiresAt: number }>();
 const TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-const client = new SquareClient({
-  token: process.env.SQUARE_ACCESS_TOKEN!,
-  environment:
-    process.env.SQUARE_ENVIRONMENT === 'production'
-      ? SquareEnvironment.Production
-      : SquareEnvironment.Sandbox,
-});
 
 export async function POST(req: NextRequest) {
   try {

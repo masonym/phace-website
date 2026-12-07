@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 import { SimpleCouponService } from '@/lib/services/simpleCouponService';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { parseCouponFields } from '@/lib/utils/couponInput';

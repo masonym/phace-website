@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
+import { getAvailableTimeSlotsInRange } from "@/lib/services/squareBookingService";
 import { clinicDate } from '@/lib/utils/clinicTime';
 
 export async function GET(req: NextRequest) {
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'Missing required params' }, { status: 400 });
         }
 
-        const slots = await SquareBookingService.getAvailableTimeSlotsInRange({
+        const slots = await getAvailableTimeSlotsInRange({
             staffId,
             serviceId: serviceId ?? undefined,
             variationId: variationId ?? undefined,
@@ -45,9 +46,9 @@ export async function GET(req: NextRequest) {
             const slots = grouped[startDate] || [];
             return NextResponse.json({ slots });
         }
-        else {
+        
             return NextResponse.json({ slotsByDate: grouped });
-        }
+        
     } catch (err) {
         console.error('Error in availability handler:', err);
         return NextResponse.json({ error: 'Internal error' }, { status: 500 });

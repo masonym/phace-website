@@ -91,13 +91,18 @@ export default function ProductWaitlistManager() {
                 </p>
             </div>
 
-            {isLoading ? (
-                <div className="flex justify-center items-center h-64">
-                    <Loader2 className="h-8 w-8 animate-spin" />
-                </div>
-            ) : groups.length === 0 ? (
-                <div className="text-center py-10 text-gray-500">No one is on a product waitlist yet</div>
-            ) : (
+            {(() => {
+                if (isLoading) {
+                    return (
+                        <div className="flex justify-center items-center h-64">
+                            <Loader2 className="h-8 w-8 animate-spin" />
+                        </div>
+                    );
+                }
+                if (groups.length === 0) {
+                    return <div className="text-center py-10 text-gray-500">No one is on a product waitlist yet</div>;
+                }
+                return (
                 <div className="space-y-8">
                     {groups.map((group) => (
                         <section key={group.productId} className="bg-white rounded-lg shadow-sm border">
@@ -153,7 +158,8 @@ export default function ProductWaitlistManager() {
                         </section>
                     ))}
                 </div>
-            )}
+                );
+            })()}
 
             <ConfirmDialog
                 isOpen={pendingRemoval !== null}

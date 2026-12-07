@@ -48,11 +48,9 @@ export function Cart({ onClose }: { onClose: () => void }) {
                         currency: 'CAD',
                         locationId: process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID,
                         fulfillmentMethod: 'pickup',
-                        items: cart.map(ci => ({ 
-                            variationId: ci.selectedVariation?.id, 
+                        items: cart.map(ci => ({
+                            variationId: ci.variationId ?? undefined,
                             quantity: ci.quantity,
-                            basePrice: ci.basePrice,
-                            price: ci.price,
                         })),
                         discount: b2g1DiscountAmount > 0 ? {
                             name: 'Buy 2 Get 1 Free',
@@ -98,29 +96,27 @@ export function Cart({ onClose }: { onClose: () => void }) {
                     <>
                         <div className="space-y-4">
                             {cart.map((item, index) => (
-                                <div key={`${item.product.id}-${item.selectedVariation?.id}-${index}`}
+                                <div key={`${item.productId}-${item.variationId ?? 'default'}-${index}`}
                                     className="flex items-center gap-4 p-4 border rounded-lg">
                                     <div className="relative w-20 h-20 flex-shrink-0">
                                         <Image
-                                            src={(item.product.itemData as any).ecom_image_uris?.[0] || '/images/placeholder.png'}
-                                            alt={item.product.itemData?.name || 'Product Image'}
+                                            src={item.imageUrl ?? '/images/placeholder.png'}
+                                            alt={item.name}
                                             fill
                                             className="object-cover rounded"
                                         />
                                     </div>
                                     <div className="flex-grow">
-                                        <h3 className="font-medium">{item.product.itemData?.name}</h3>
-                                        {item.selectedVariation && (
-                                            <p className="text-sm text-gray-600 mt-1">
-                                                {item.selectedVariation.itemVariationData?.name || 'Default'}
-                                            </p>
+                                        <h3 className="font-medium">{item.name}</h3>
+                                        {item.variationName && (
+                                            <p className="text-sm text-gray-600 mt-1">{item.variationName}</p>
                                         )}
                                         <div className="flex items-center gap-4 mt-2">
                                             <div className="flex items-center border rounded">
                                                 <button
                                                     onClick={() => updateQuantity(
-                                                        item.product.id,
-                                                        item.selectedVariation?.id || null,
+                                                        item.productId,
+                                                        item.variationId,
                                                         item.quantity - 1
                                                     )}
                                                     className="px-3 py-1 hover:bg-gray-100"
@@ -131,8 +127,8 @@ export function Cart({ onClose }: { onClose: () => void }) {
                                                 <span className="px-3 py-1 border-x">{item.quantity}</span>
                                                 <button
                                                     onClick={() => updateQuantity(
-                                                        item.product.id,
-                                                        item.selectedVariation?.id || null,
+                                                        item.productId,
+                                                        item.variationId,
                                                         item.quantity + 1
                                                     )}
                                                     className="px-3 py-1 hover:bg-gray-100"
@@ -141,7 +137,7 @@ export function Cart({ onClose }: { onClose: () => void }) {
                                                 </button>
                                             </div>
                                             <button
-                                                onClick={() => removeFromCart(item.product.id, item.selectedVariation?.id || null)}
+                                                onClick={() => removeFromCart(item.productId, item.variationId)}
                                                 className="text-red-500 hover:text-red-700"
                                             >
                                                 Remove
@@ -150,7 +146,7 @@ export function Cart({ onClose }: { onClose: () => void }) {
                                     </div>
                                     <div className="text-right">
                                         <p className="font-medium">
-                                            C${(Number(item.selectedVariation?.itemVariationData?.priceMoney?.amount || 0) / 100 * item.quantity).toFixed(2)}
+                                            C${(item.price * item.quantity).toFixed(2)}
                                         </p>
                                     </div>
                                 </div>

@@ -14,6 +14,13 @@ const VIEWS: { id: OrderView; label: string }[] = [
     { id: 'cancelled', label: 'Cancelled' },
 ];
 
+function pendingFulfillment(f: NonNullable<AdminOrder['fulfillment']>) {
+    return {
+        text: f.type === 'PICKUP' ? 'New' : 'To ship',
+        className: 'bg-yellow-100 text-yellow-800',
+    };
+}
+
 function statusLabel(order: AdminOrder): { text: string; className: string } {
     const f = order.fulfillment;
     if (!f) return { text: 'Unknown', className: 'bg-gray-100 text-gray-700' };
@@ -30,12 +37,10 @@ function statusLabel(order: AdminOrder): { text: string; className: string } {
             };
         case 'PREPARED':
             if (f.type === 'PICKUP') return { text: 'Ready for pickup', className: 'bg-blue-100 text-blue-800' };
-        // falls through: a prepared shipment still needs shipping
-        default:
-            return {
-                text: f.type === 'PICKUP' ? 'New' : 'To ship',
-                className: 'bg-yellow-100 text-yellow-800',
-            };
+            return pendingFulfillment(f);
+        case 'PROPOSED':
+        case 'RESERVED':
+            return pendingFulfillment(f);
     }
 }
 
@@ -125,17 +130,23 @@ export default function OrderManager() {
                 ))}
             </div>
 
-            {isLoading ? (
-                <div className="flex justify-center items-center h-64">
-                    <Loader2 className="h-8 w-8 animate-spin" />
-                </div>
-            ) : error ? (
-                <div className="bg-red-50 text-red-700 p-4 rounded-md">{error}</div>
-            ) : orders.length === 0 ? (
-                <div className="text-center py-10 text-gray-500">
-                    {view === 'open' ? 'No orders waiting on you' : 'No orders here yet'}
-                </div>
-            ) : (
+            {(() => {
+                if (isLoading) {
+                    return (
+                        <div className="flex justify-center items-center h-64">
+                            <Loader2 className="h-8 w-8 animate-spin" />
+                        </div>
+                    );
+                }
+                if (error) return <div className="bg-red-50 text-red-700 p-4 rounded-md">{error}</div>;
+                if (orders.length === 0) {
+                    return (
+                        <div className="text-center py-10 text-gray-500">
+                            {view === 'open' ? 'No orders waiting on you' : 'No orders here yet'}
+                        </div>
+                    );
+                }
+                return (
                 <div className="bg-white rounded-lg shadow-sm border overflow-x-auto">
                     <table className="min-w-full divide-y divide-gray-200">
                         <thead className="bg-gray-50">
@@ -185,7 +196,8 @@ export default function OrderManager() {
                         </tbody>
                     </table>
                 </div>
-            )}
+                );
+            })()}
 
             {cursor && !isLoading && (
                 <div className="mt-6 text-center">
@@ -232,6 +244,17 @@ function OrderDetail({
     const canMarkPickedUp = isOpen && isPickup && f.state === 'PREPARED';
     const canShip = isOpen && !isPickup;
     const sendsEmail = canMarkReady || canShip;
+    let fulfillmentDetails = <p className="text-sm text-gray-500">No address on the order</p>;
+    if (isPickup) fulfillmentDetails = <p className="text-sm text-gray-700">Customer picks up at the clinic</p>;
+    else if (f?.address) {
+        fulfillmentDetails = (
+            <p className="text-sm text-gray-700">
+                {f.recipientName && <>{f.recipientName}<br /></>}
+                {f.address.line1}<br />
+                {f.address.city}, {f.address.province} {f.address.postalCode}
+            </p>
+        );
+    }
 
     const runAction = async (action: OrderAction) => {
         setPendingAction(action);
@@ -244,9 +267,10 @@ function OrderDetail({
             if (!response.ok) throw new Error(data.error || 'Failed to update order');
 
             onUpdated(data.order);
-            const emailNote = action === 'complete' || !notifyCustomer || !order.customer.email
-                ? ''
-                : data.emailSent ? ' The customer was emailed.' : ' The customer email could not be sent.';
+            let emailNote = '';
+            if (action !== 'complete' && notifyCustomer && order.customer.email) {
+                emailNote = data.emailSent ? ' The customer was emailed.' : ' The customer email could not be sent.';
+            }
             showToast({ title: 'Order updated', description: `${statusLabel(data.order).text}.${emailNote}`, status: 'success' });
         } catch (err: any) {
             showToast({ title: 'Error', description: err.message, status: 'error' });
@@ -301,17 +325,7 @@ function OrderDetail({
                             <h3 className="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">
                                 {isPickup ? 'Pickup' : 'Ship to'}
                             </h3>
-                            {isPickup ? (
-                                <p className="text-sm text-gray-700">Customer picks up at the clinic</p>
-                            ) : f?.address ? (
-                                <p className="text-sm text-gray-700">
-                                    {f.recipientName && <>{f.recipientName}<br /></>}
-                                    {f.address.line1}<br />
-                                    {f.address.city}, {f.address.province} {f.address.postalCode}
-                                </p>
-                            ) : (
-                                <p className="text-sm text-gray-500">No address on the order</p>
-                            )}
+                            {fulfillmentDetails}
                             {f?.trackingNumber && (
                                 <p className="text-sm text-gray-700 mt-2">
                                     Tracking: <span className="font-mono">{f.trackingNumber}</span>

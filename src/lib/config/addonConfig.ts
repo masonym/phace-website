@@ -3,7 +3,7 @@
  */
 
 // Categories that should skip the addon step entirely
-export const CATEGORIES_WITHOUT_ADDONS: string[] = [
+export const CATEGORIES_WITHOUT_ADDONS: [string, ...string[]] = [
   // Add category IDs here
   // Example: "ABCDEF123456"
   "GC6LPGDPADKMBEGLYV4VPHOJ",
@@ -51,8 +51,8 @@ export function getAllowedAddonIds(
   if (serviceMapping) return allAddonIds.filter(id => serviceMapping.includes(id));
 
   const categoryWithMapping = categoryIds.find(id => CATEGORY_ADDON_MAP[id]);
-  if (categoryWithMapping) {
-    const categoryMapping = CATEGORY_ADDON_MAP[categoryWithMapping];
+  const categoryMapping = categoryWithMapping ? CATEGORY_ADDON_MAP[categoryWithMapping] : undefined;
+  if (categoryMapping) {
     return allAddonIds.filter(id => categoryMapping.includes(id));
   }
 

@@ -16,11 +16,7 @@ import {
   isBefore,
   isSameMonth,
   startOfDay,
-  endOfDay,
-  addDays,
-  startOfTomorrow,
 } from 'date-fns';
-import { BookingCache } from '@/lib/cache/bookingCache';
 import { formatClinicTime, isOutsideClinicTimeZone } from '@/lib/utils/clinicTime';
 import { ANY_STAFF_ID } from '@/lib/config/booking';
 
@@ -30,12 +26,6 @@ interface TimeSlot {
   available: boolean;
   staffId?: string;
   staffName?: string;
-}
-
-interface AvailabilityResponse {
-  slots: TimeSlot[];
-  isFullyBooked: boolean;
-  staffAvailable: boolean;
 }
 
 interface DateTimeSelectionProps {
@@ -64,187 +54,78 @@ export default function DateTimeSelection({
   onSelect,
   onBack,
 }: DateTimeSelectionProps) {
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date | null>(() =>
     initialDateTime ? startOfDay(parseISO(initialDateTime)) : null
   );
-  const [availableTimeSlots, setAvailableTimeSlots] = useState<TimeSlot[]>([]);
-  const [fullyBookedDates, setFullyBookedDates] = useState<Set<string>>(new Set());
-  const [availableDates, setAvailableDates] = useState<Set<string>>(new Set());
+  const [slotsByDate, setSlotsByDate] = useState<Record<string, TimeSlot[]>>({});
+  const [loadedMonth, setLoadedMonth] = useState<string | null>(null);
   const [checkingDates, setCheckingDates] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [currentMonth, setCurrentMonth] = useState(() => {
-    if (initialDateTime) {
-      return startOfMonth(parseISO(initialDateTime));
-    }
+    if (initialDateTime) return startOfMonth(parseISO(initialDateTime));
+
     const today = new Date();
-    const lastDayOfMonth = endOfMonth(today);
-
-    // If today is the last day of the month, show next month
-    if (isSameDay(today, lastDayOfMonth)) {
-      return addMonths(startOfMonth(today), 1);
-    }
-
-    return startOfMonth(today);
+    return isSameDay(today, endOfMonth(today))
+      ? addMonths(startOfMonth(today), 1)
+      : startOfMonth(today);
   });
-  const [checkedMonths, setCheckedMonths] = useState<Set<string>>(new Set());
   const WAITLIST_URL = process.env.NEXT_PUBLIC_WAITLIST_URL;
 
-  // Calculate the date range for the calendar
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
-  const calendarStart = startOfWeek(monthStart);
-  const calendarEnd = endOfWeek(monthEnd);
-  const dates = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
+  const dates = eachDayOfInterval({ start: startOfWeek(monthStart), end: endOfWeek(monthEnd) });
   const maxDate = addMonths(startOfDay(new Date()), 4);
   const canGoToPrevMonth = isAfter(currentMonth, startOfMonth(new Date()));
   const canGoToNextMonth = isBefore(addMonths(currentMonth, 1), maxDate);
+  const monthKey = format(currentMonth, 'yyyy-MM');
 
   // Until the person picks a month themselves, open on the first day that has openings
   const autoPick = useRef(!initialDateTime);
   const autoAdvanceCount = useRef(0);
   const [noAvailabilityFound, setNoAvailabilityFound] = useState(false);
 
-  // Fetch available dates for the current month range
+  // One request loads the whole visible month; those same slots are used when a day is picked.
   useEffect(() => {
-    const checkDateAvailability = async (startDate: Date, endDate: Date) => {
-      const currentMonthStr = format(currentMonth, 'yyyy-MM');
-
-      // Skip if we've already checked this month
-      if (checkedMonths.has(currentMonthStr)) {
-        setCheckingDates(false);
-        return;
-      }
-
+    let active = true;
+    const load = async () => {
       setCheckingDates(true);
+      setError(null);
+      const params = new URLSearchParams({
+        start: format(monthStart, 'yyyy-MM-dd'),
+        end: format(monthEnd, 'yyyy-MM-dd'),
+        staffId,
+        serviceId,
+        ...(variationId && { variationId }),
+        ...(addons.length > 0 && { addons: addons.join(',') }),
+      });
+
       try {
-        // Filter out past dates before making API calls
-        const tomorrow = startOfTomorrow();
-
-        const datesInRange = eachDayOfInterval({ start: startDate, end: endDate })
-          .filter(date => isAfter(date, tomorrow) || isSameDay(date, tomorrow));
-
-        console.log(`Checking availability for ${datesInRange.length} dates (filtered out past dates)`);
-
-        // Batch API calls by week to reduce number of requests
-        const batchSize = 7; // One week at a time
-        const batches = [];
-
-        for (let i = 0; i < datesInRange.length; i += batchSize) {
-          batches.push(datesInRange.slice(i, i + batchSize));
+        const response = await fetch(`/api/booking/availability?${params}`);
+        if (!response.ok) throw new Error('Failed to load availability');
+        const data = await response.json() as { slotsByDate?: Record<string, TimeSlot[]> };
+        if (!active) return;
+        setSlotsByDate(data.slotsByDate ?? {});
+        setLoadedMonth(monthKey);
+      } catch {
+        if (active) {
+          setSlotsByDate({});
+          setError('Failed to load availability. Please try again.');
         }
-
-        const newAvailableDates = new Set<string>(availableDates);
-        const newFullyBookedDates = new Set<string>(fullyBookedDates);
-
-        // Process all batches concurrently
-        const batchResults = await Promise.all(
-          batches.map(async (batch) => {
-            const batchStart = format(batch[0], 'yyyy-MM-dd');
-            const batchEnd = format(batch[batch.length - 1], 'yyyy-MM-dd');
-
-            const params = new URLSearchParams({
-              start: batchStart,
-              end: batchEnd,
-              staffId,
-              serviceId,
-              ...(variationId && { variationId }),
-              ...(addons.length > 0 && { addons: addons.join(',') }),
-            });
-
-            try {
-              const res = await fetch(`/api/booking/availability?${params}`);
-              if (!res.ok) throw new Error('Request failed');
-              const json = await res.json();
-              console.log(`Batch availability for ${batchStart}–${batchEnd}:`, json.slotsByDate);
-              return (json.slotsByDate ?? {}) as Record<string, any[]>;
-            } catch (err) {
-              console.error(`Batch availability error for ${batchStart}–${batchEnd}:`, err);
-              return {} as Record<string, any[]>;
-            }
-          })
-        );
-
-        for (const slotsByDate of batchResults) {
-          for (const date in slotsByDate) {
-            if (slotsByDate[date]?.length > 0) {
-              newAvailableDates.add(date);
-              BookingCache.set(
-                `availability_${staffId}_${serviceId}_${date}`,
-                { slots: slotsByDate[date] },
-                2 * 60 * 1000
-              );
-            } else {
-              newFullyBookedDates.add(date);
-            }
-          }
-        }
-
-        setAvailableDates(newAvailableDates);
-        setFullyBookedDates(newFullyBookedDates);
-        setCheckedMonths(prev => new Set([...prev, currentMonthStr]));
-      } catch (error) {
-        console.error('Error checking date availability:', error);
-        setError('Failed to load availability. Please try again.');
       } finally {
-        setCheckingDates(false);
+        if (active) setCheckingDates(false);
       }
     };
 
-    checkDateAvailability(monthStart, monthEnd);
-  }, [currentMonth, serviceId, variationId, staffId, addons]);
-
-  const fetchTimeSlots = async (date: Date) => {
-    setLoading(true);
-    setError(null);
-    const start = format(startOfDay(date), 'yyyy-MM-dd');
-    const end = start;
-
-    console.log(`Fetching time slots for ${start} to ${end} for service ${serviceId}, variation ${variationId}, staff ${staffId}`);
-    try {
-      // Use the BookingCache to get availability data (either from cache or fresh)
-      const data: AvailabilityResponse = await BookingCache.getAvailability(
-        staffId,
-        serviceId,
-        start,
-        async () => {
-          const searchParams = new URLSearchParams({
-            start: start,
-            end: end,
-            serviceId,
-            ...(variationId && { variationId }),
-            staffId,
-            ...(addons.length > 0 && { addons: addons.join(',') }),
-          });
-
-          const response = await fetch(`/api/booking/availability?${searchParams}`);
-          if (!response.ok) throw new Error('Failed to fetch time slots');
-          return await response.json();
-        }
-      );
-
-      console.log('Time slots:', data.slots);
-      setAvailableTimeSlots(data.slots);
-      console.log(`Available time slots for ${format(date, 'yyyy-MM-dd')}:`, data.slots);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
-    } finally {
-      setLoading(false);
-    }
-  };
+    void load();
+    return () => { active = false; };
+  }, [currentMonth, serviceId, variationId, staffId, addons, monthKey, monthStart, monthEnd, reloadKey]);
 
   useEffect(() => {
-    if (selectedDate) {
-      fetchTimeSlots(selectedDate);
-    }
-  }, [selectedDate]);
+    if (!autoPick.current || checkingDates || loadedMonth !== monthKey) return;
 
-  useEffect(() => {
-    if (!autoPick.current || checkingDates) return;
-    if (!checkedMonths.has(format(currentMonth, 'yyyy-MM'))) return;
-
-    const firstAvailable = eachDayOfInterval({ start: startOfMonth(currentMonth), end: endOfMonth(currentMonth) })
-      .find(date => availableDates.has(format(date, 'yyyy-MM-dd')));
+    const firstAvailable = eachDayOfInterval({ start: monthStart, end: monthEnd })
+      .find(date => (slotsByDate[format(date, 'yyyy-MM-dd')] ?? []).length > 0);
 
     if (firstAvailable) {
       autoPick.current = false;
@@ -256,10 +137,12 @@ export default function DateTimeSelection({
       autoPick.current = false;
       setNoAvailabilityFound(true);
     }
-  }, [checkingDates, checkedMonths, currentMonth, availableDates, canGoToNextMonth]);
+  }, [checkingDates, loadedMonth, monthKey, monthStart, monthEnd, slotsByDate, canGoToNextMonth]);
 
   const changeMonth = (delta: number) => {
     autoPick.current = false;
+    setSelectedDate(null);
+    setNoAvailabilityFound(false);
     setCurrentMonth(prev => addMonths(prev, delta));
   };
 
@@ -275,12 +158,86 @@ export default function DateTimeSelection({
     const isInRange = isBefore(date, maxDate); // No need to check isAfter since we already check isNotPast
     const dateStr = format(date, 'yyyy-MM-dd');
 
-    return isNotPast && isInCurrentView && isInRange && (availableDates.has(dateStr) || fullyBookedDates.has(dateStr));
+    return isNotPast && isInCurrentView && isInRange && (slotsByDate[dateStr] ?? []).length > 0;
   };
 
-  const isDateFullyBooked = (date: Date) => {
-    const dateStr = format(date, 'yyyy-MM-dd');
-    return fullyBookedDates.has(dateStr);
+  const selectedDateKey = selectedDate ? format(selectedDate, 'yyyy-MM-dd') : null;
+  const availableTimeSlots = selectedDateKey ? slotsByDate[selectedDateKey] ?? [] : [];
+  const retry = () => setReloadKey(key => key + 1);
+
+  const dateButtonClass = (date: Date, selectable: boolean, selected: boolean) => {
+    const classes = ['py-2 rounded-full text-sm'];
+    const today = startOfDay(new Date());
+    const past = isBefore(date, today) && !isSameDay(date, today);
+
+    if (selected) classes.push('bg-accent text-white');
+    if (!isSameMonth(date, currentMonth)) {
+      classes.push('text-gray-300 opacity-0 cursor-default');
+    } else if (past) {
+      classes.push('text-gray-300 line-through cursor-not-allowed');
+    } else if (selectable) {
+      classes.push('hover:bg-accent/10');
+    } else {
+      classes.push('text-gray-300 cursor-not-allowed');
+    }
+    if (checkingDates) classes.push('animate-pulse');
+    return classes.join(' ');
+  };
+
+  const timeSlotContent = () => {
+    if (!selectedDate) {
+      let message = 'Please select a date to view available time slots';
+      if (noAvailabilityFound) message = "We don't have any openings in the next few months for this service.";
+      if (checkingDates && !noAvailabilityFound) message = 'Finding the next available date...';
+      return <div className="text-center py-8 text-gray-500"><p>{message}</p></div>;
+    }
+
+    if (checkingDates && availableTimeSlots.length === 0) {
+      return <div className="text-center py-8 text-gray-500"><p>Loading time slots...</p></div>;
+    }
+
+    if (error) {
+      return (
+        <div className="text-center py-8">
+          <p className="text-red-600 mb-3">{error}</p>
+          <button onClick={retry} className="text-accent underline">Try again</button>
+        </div>
+      );
+    }
+
+    if (availableTimeSlots.length === 0) {
+      return (
+        <div className="text-center py-8 text-gray-600">
+          <p>No available time slots for this date.</p>
+        </div>
+      );
+    }
+
+    return (
+      <>
+        <div className="grid grid-cols-2 gap-2">
+          {availableTimeSlots.map((slot) => (
+            <button
+              key={slot.startTime}
+              onClick={() => onSelect(slot.startTime, { staffId: slot.staffId, staffName: slot.staffName })}
+              className={`py-3 px-4 rounded-lg text-center transition-colors ${
+                initialDateTime === slot.startTime
+                  ? 'bg-accent text-white'
+                  : 'bg-[#F8E7E1] text-gray-900 hover:bg-accent hover:text-white'
+              }`}
+            >
+              {formatClinicTime(slot.startTime, 'h:mm a')}
+              {staffId === ANY_STAFF_ID && slot.staffName && (
+                <span className="block text-xs opacity-80">with {slot.staffName.split(' ')[0]}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        {isOutsideClinicTimeZone() && (
+          <p className="mt-3 text-xs text-gray-500 text-center">Times are shown in Pacific Time.</p>
+        )}
+      </>
+    );
   };
 
   return (
@@ -365,35 +322,14 @@ export default function DateTimeSelection({
             ))}
             {dates.map((date, i) => {
               const isSelectable = !checkingDates && isDateSelectable(date);
-              const isSelected = selectedDate && isSameDay(date, selectedDate);
-              const isBooked = isDateFullyBooked(date);
-
-              // Check if date is in the past
-              const today = startOfDay(new Date());
-              const isPast = isBefore(date, today) && !isSameDay(date, today);
-
-              // Check if date is in current month view
-              const isInCurrentView = isSameMonth(date, currentMonth);
+              const isSelected = selectedDate !== null && isSameDay(date, selectedDate);
 
               return (
                 <button
                   key={i}
                   onClick={() => isSelectable && setSelectedDate(date)}
                   disabled={!isSelectable}
-                  className={`
-                    py-2 rounded-full text-sm
-                    ${isSelected ? 'bg-accent text-white' : ''}
-                    ${isBooked ? 'bg-orange-100 text-orange-900 hover:bg-orange-200' : ''}
-                    ${!isInCurrentView
-                      ? 'text-gray-300 opacity-0 cursor-default'
-                      : isPast
-                        ? 'text-gray-300 line-through cursor-not-allowed'
-                        : isSelectable && !isBooked
-                          ? 'hover:bg-accent/10'
-                          : !isSelectable && 'text-gray-300 cursor-not-allowed'
-                    }
-                    ${checkingDates ? 'animate-pulse' : ''}
-                  `}
+                  className={dateButtonClass(date, isSelectable, isSelected)}
                 >
                   {format(date, 'd')}
                 </button>
@@ -404,9 +340,6 @@ export default function DateTimeSelection({
           <div className="mt-4 flex flex-wrap gap-4 text-xs text-gray-600" aria-hidden="true">
             <span className="flex items-center gap-1.5">
               <span className="inline-block w-3 h-3 rounded-full border border-gray-300 bg-white" /> Available
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block w-3 h-3 rounded-full bg-orange-100 border border-orange-200" /> Fully booked (join the waitlist)
             </span>
           </div>
 
@@ -425,63 +358,11 @@ export default function DateTimeSelection({
             {selectedDate ? format(selectedDate, 'EEEE, MMMM d') : 'Select a Date'}
           </h2>
 
-          {!selectedDate ? (
-            <div className="text-center py-8 text-gray-500">
-              {noAvailabilityFound ? (
-                <p>We don&apos;t have any openings in the next few months for this service.</p>
-              ) : checkingDates ? (
-                <p>Finding the next available date...</p>
-              ) : (
-                <p>Please select a date to view available time slots</p>
-              )}
-            </div>
-          ) : loading ? (
-            <div className="text-center py-8 text-gray-500">
-              <p>Loading time slots...</p>
-            </div>
-          ) : error ? (
-            <div className="text-center py-8">
-              <p className="text-red-600 mb-3">{error}</p>
-              <button
-                onClick={() => fetchTimeSlots(selectedDate)}
-                className="text-accent underline"
-              >
-                Try again
-              </button>
-            </div>
-          ) : isDateFullyBooked(selectedDate) || availableTimeSlots.length === 0 ? (
-            <div className="text-center py-8 text-gray-600">
-              <p>{isDateFullyBooked(selectedDate) ? 'This date is fully booked.' : 'No available time slots for this date.'}</p>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                {availableTimeSlots.map((slot, index) => (
-                  <button
-                    key={index}
-                    onClick={() => onSelect(slot.startTime, { staffId: slot.staffId, staffName: slot.staffName })}
-                    className={`py-3 px-4 rounded-lg text-center transition-colors ${
-                      initialDateTime === slot.startTime
-                        ? 'bg-accent text-white'
-                        : 'bg-[#F8E7E1] text-gray-900 hover:bg-accent hover:text-white'
-                    }`}
-                  >
-                    {formatClinicTime(slot.startTime, 'h:mm a')}
-                    {staffId === ANY_STAFF_ID && slot.staffName && (
-                      <span className="block text-xs opacity-80">with {slot.staffName.split(' ')[0]}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              {isOutsideClinicTimeZone() && (
-                <p className="mt-3 text-xs text-gray-500 text-center">Times are shown in Pacific Time.</p>
-              )}
-            </>
-          )}
+          {timeSlotContent()}
 
           {/* One waitlist prompt for every state, once there's something to react to.
               The waitlist itself is Square's, on the Square booking site */}
-          {WAITLIST_URL && (selectedDate || noAvailabilityFound) && !loading && (
+          {WAITLIST_URL && (selectedDate !== null || noAvailabilityFound) && !checkingDates && (
             <div className="mt-6 text-center text-sm text-gray-700 border-t border-gray-100 pt-4">
               <span>Don&apos;t see a date &amp; time that works for you? </span>
               <a

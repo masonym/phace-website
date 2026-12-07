@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
+import { getServiceCategories } from "@/lib/services/squareBookingService";
 
 // The Square SDK uses fetch, which Next caches by default; booking data must always be current
 export const fetchCache = 'force-no-store';
@@ -7,7 +7,7 @@ export const fetchCache = 'force-no-store';
 export async function GET() {
   try {
     console.log("API Request - Fetching all categories");
-    const categories = await SquareBookingService.getServiceCategories();
+    const categories = await getServiceCategories();
     console.log("Categories returned:", categories.length);
 
     // Use a custom replacer function to handle BigInt values

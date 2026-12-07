@@ -1,14 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
-import { SquareClient, SquareEnvironment } from "square";
+import { squareClient } from '@/lib/services/squareClient';
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === "production"
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
+
+
 
 export async function POST(req: NextRequest) {
     try {

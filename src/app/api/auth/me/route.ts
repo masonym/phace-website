@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 
 // This is a mock implementation - in a real app, this would verify the user's session
 // and return their actual user data from your authentication system

@@ -1,16 +1,45 @@
 // Simple unit tests for cart utility functions
 // These test the core logic that caused the recent bugs
 
+interface TestMoney {
+  amount?: bigint | string
+}
+
+interface TestVariation {
+  id: string
+  itemVariationData?: {
+    name?: string
+    priceMoney?: TestMoney
+    pricingType?: string
+  }
+}
+
+interface TestProduct {
+  id: string
+  itemData?: {
+    name?: string
+    variations?: TestVariation[]
+  }
+}
+
+interface CartItem {
+  product: TestProduct
+  quantity: number
+  selectedVariation?: TestVariation
+  basePrice?: number
+  price?: number
+}
+
 // Mock localStorage for tests
 const mockLocalStorage = {
-  data: {},
-  getItem: function(key) {
+  data: {} as Record<string, string>,
+  getItem: function(key: string) {
     return this.data[key] || null
   },
-  setItem: function(key, value) {
+  setItem: function(key: string, value: string) {
     this.data[key] = value
   },
-  removeItem: function(key) {
+  removeItem: function(key: string) {
     delete this.data[key]
   },
   clear: function() {
@@ -22,14 +51,14 @@ const mockLocalStorage = {
 const mockShowToast = jest.fn()
 
 // Test functions (copied from CartProvider logic)
-function getCartTotal(cart) {
+function getCartTotal(cart: CartItem[]) {
   return cart.reduce((total, item) => {
     const price = item.price || item.basePrice || 0
     return total + (price * item.quantity)
   }, 0)
 }
 
-function addToCart(cart, product, quantity, selectedVariation) {
+function addToCart(cart: CartItem[], product: TestProduct, quantity: number, selectedVariation: TestVariation) {
   // Validate price before adding to cart
   const priceAmount = selectedVariation?.itemVariationData?.priceMoney?.amount
   if (!priceAmount || Number(priceAmount) <= 0) {
@@ -47,10 +76,10 @@ function addToCart(cart, product, quantity, selectedVariation) {
   )
 
   if (existingItemIndex !== -1) {
-    const newCart = [...cart]
-    newCart[existingItemIndex].quantity += quantity
-    return newCart
-  } else {
+    return cart.map((item, index) =>
+      index === existingItemIndex ? { ...item, quantity: item.quantity + quantity } : item
+    )
+  } 
     const price = Number(priceAmount) / 100
     return [...cart, { 
       product, 
@@ -59,14 +88,14 @@ function addToCart(cart, product, quantity, selectedVariation) {
       basePrice: price,
       price: price,
     }]
-  }
+  
 }
 
-function migrateCartItems(parsedCart) {
+function migrateCartItems(parsedCart: CartItem[]) {
   // Filter out cart items with invalid prices (both basePrice and price must be > 0)
   const validCart = parsedCart.filter((item) => 
-    item.basePrice > 0 && 
-    item.price > 0
+    (item.basePrice ?? 0) > 0 && 
+    (item.price ?? 0) > 0
   )
   return validCart
 }
@@ -87,7 +116,7 @@ const mockValidVariation = {
   itemVariationData: {
     name: 'Regular',
     priceMoney: {
-      amount: '2000',
+      amount: BigInt(2000),
       currency: 'CAD'
     },
     pricingType: 'FIXED_PRICING'
@@ -100,7 +129,7 @@ const mockInvalidVariation = {
   itemVariationData: {
     name: 'Regular',
     priceMoney: {
-      amount: '0',
+      amount: BigInt(0),
       currency: 'CAD'
     },
     pricingType: 'FIXED_PRICING'
@@ -169,17 +198,17 @@ describe('Cart Utility Functions', () => {
 
   describe('addToCart', () => {
     it('should add items with valid prices', () => {
-      const cart = []
+      const cart: CartItem[] = []
       const result = addToCart(cart, mockProduct, 1, mockValidVariation)
 
       expect(result).toHaveLength(1)
-      expect(result[0].basePrice).toBe(20)
-      expect(result[0].price).toBe(20)
+      expect(result[0]?.basePrice).toBe(20)
+      expect(result[0]?.price).toBe(20)
       expect(mockShowToast).not.toHaveBeenCalled()
     })
 
     it('should reject items with zero price', () => {
-      const cart = []
+      const cart: CartItem[] = []
       const result = addToCart(cart, mockProduct, 1, mockInvalidVariation)
 
       expect(result).toHaveLength(0)
@@ -191,7 +220,7 @@ describe('Cart Utility Functions', () => {
     })
 
     it('should reject items with missing price', () => {
-      const cart = []
+      const cart: CartItem[] = []
       const result = addToCart(cart, mockProduct, 1, mockMissingPriceVariation)
 
       expect(result).toHaveLength(0)
@@ -216,7 +245,7 @@ describe('Cart Utility Functions', () => {
       const result = addToCart(cart, mockProduct, 2, mockValidVariation)
 
       expect(result).toHaveLength(1)
-      expect(result[0].quantity).toBe(3)
+      expect(result[0]?.quantity).toBe(3)
     })
   })
 
@@ -248,7 +277,7 @@ describe('Cart Utility Functions', () => {
 
       const result = migrateCartItems(invalidCart)
       expect(result).toHaveLength(1)
-      expect(result[0].product.id).toBe('valid-item')
+      expect(result[0]?.product.id).toBe('valid-item')
     })
   })
 })

@@ -150,7 +150,7 @@ export default function BookingConfirmedPage() {
             </div>
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Booking Confirmed!</h1>
             <p className="text-gray-600">
-              Thank you for booking with us. We've sent a confirmation email with these details.
+              Thank you for booking with us. We&apos;ve sent a confirmation email with these details.
             </p>
           </div>
 

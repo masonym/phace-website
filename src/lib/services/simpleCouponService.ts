@@ -72,9 +72,9 @@ export class SimpleCouponService {
   static calculateDiscount(coupon: SimpleCoupon, cartTotal: number): number {
     if (coupon.type === 'PERCENTAGE') {
       return cartTotal * (coupon.value / 100);
-    } else {
+    } 
       return Math.min(coupon.value, cartTotal);
-    }
+    
   }
 
   static async createCoupon(couponData: Omit<SimpleCoupon, 'currentUsage' | 'createdAt'>): Promise<boolean> {

@@ -4,11 +4,15 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCartContext } from '@/components/providers/CartProvider';
 import { PaymentForm, CreditCard } from 'react-square-web-payments-sdk';
-import LoggedAfterpayButton, { AfterpayTokenResult } from '@/components/checkout/LoggedAfterpayButton';
+import type { AfterpayTokenResult } from '@/components/checkout/LoggedAfterpayButton';
+import LoggedAfterpayButton from '@/components/checkout/LoggedAfterpayButton';
 import Image from 'next/image';
 import { calculateB2G1Discount, countB2G1FreeItems } from '@/lib/utils/promotions';
 import { activeFreeShippingPromo, isCannotShip } from '@/lib/utils/shipping';
 import { SHIPPING_FLAT_RATE_CENTS } from '@/lib/config/storeConfig';
+import type { Square } from 'square';
+import type * as SquareWeb from '@square/web-sdk';
+import type { CreditCardPayButtonProps } from 'react-square-web-payments-sdk';
 
 interface ShippingAddress {
     name: string;
@@ -21,14 +25,25 @@ interface ShippingAddress {
     country: string;
 }
 
-interface AppliedDiscount {
-    id: string;
+type AppliedDiscount = {
     code: string;
     name: string;
-    type: 'PERCENTAGE' | 'FIXED_AMOUNT';
-    value: number;
     discountAmount: number;
-}
+} & (
+    | { type: 'PERCENTAGE'; value: number }
+    | { type: 'FIXED_AMOUNT'; value: number }
+);
+
+type CalculatedOrder = Square.Order;
+type FulfillmentMethod = 'shipping' | 'pickup';
+
+const cents = (money: Square.Money | null | undefined) => Number(money?.amount ?? 0);
+const moneyText = (amountCents: number) => `C$${(amountCents / 100).toFixed(2)}`;
+const errorMessage = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
+
+type DiscountValidation =
+    | { valid: true; discount: AppliedDiscount }
+    | { valid: false; error?: string };
 
 export default function CheckoutPage() {
     const { cart, getCartTotal, clearCart } = useCartContext();
@@ -36,8 +51,8 @@ export default function CheckoutPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [calculating, setCalculating] = useState(false);
-    const [calculatedOrder, setCalculatedOrder] = useState<any>(null);
-    const [fulfillmentMethod, setFulfillmentMethod] = useState('shipping'); // 'shipping' or 'pickup'
+    const [calculatedOrder, setCalculatedOrder] = useState<CalculatedOrder | null>(null);
+    const [fulfillmentMethod, setFulfillmentMethod] = useState<FulfillmentMethod>('shipping');
     const [shippingAddress, setShippingAddress] = useState<ShippingAddress>({
         name: '',
         email: '',
@@ -68,14 +83,14 @@ export default function CheckoutPage() {
     // Items in a "Cannot Ship" Square category make the whole order pickup only
     const unshippableNames = useMemo(() => Array.from(new Set(
         cart
-            .filter((item) => {
-                const data = item.product.itemData as any;
-                const ids = [...(data?.categories ?? []).map((c: { id?: string }) => c.id), data?.categoryId];
-                return isCannotShip(ids);
-            })
-            .map((item) => item.product.itemData?.name || 'An item in your cart')
+            .filter((item) => isCannotShip(item.categoryIds))
+            .map((item) => item.name)
     )), [cart]);
     const shippingBlocked = unshippableNames.length > 0;
+    const checkoutItems = useMemo(() => cart.map(item => ({
+        variationId: item.variationId ?? undefined,
+        quantity: item.quantity,
+    })), [cart]);
 
     useEffect(() => {
         if (shippingBlocked && fulfillmentMethod === 'shipping') setFulfillmentMethod('pickup');
@@ -83,15 +98,12 @@ export default function CheckoutPage() {
 
     // Delay PaymentForm rendering until order calculation is complete
     useEffect(() => {
-        console.log('🔍 PaymentForm useEffect triggered, calculatedOrder exists:', !!calculatedOrder);
-        if (calculatedOrder && calculatedOrder.totalMoney?.amount) {
-            const timer = setTimeout(() => {
-                setIsPaymentFormReady(true);
-            }, 100);
-            return () => clearTimeout(timer);
-        } else {
+        if (!calculatedOrder?.totalMoney?.amount) {
             setIsPaymentFormReady(false);
+            return;
         }
+        const timer = setTimeout(() => setIsPaymentFormReady(true), 100);
+        return () => clearTimeout(timer);
     }, [calculatedOrder]);
 
     const handleAddressChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -108,12 +120,6 @@ export default function CheckoutPage() {
     }, [cart, router]);
 
     useEffect(() => {
-        console.log('🔍 calculateOrder useEffect triggered, dependencies:', {
-            cartLength: cart.length,
-            fulfillmentMethod,
-            appliedDiscount
-        });
-        
         const calculateOrder = async () => {
             if (cart.length === 0) {
                 setCalculatedOrder(null);
@@ -121,15 +127,6 @@ export default function CheckoutPage() {
             }
             try {
                 setCalculating(true);
-                console.log('🔍 Calling calculate-order API with:', {
-                    currency: 'CAD',
-                    locationId: process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID,
-                    fulfillmentMethod,
-                    itemCount: cart.length,
-                    shippingAddress,
-                    appliedDiscount
-                });
-                
                 const response = await fetch('/api/calculate-order', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -137,83 +134,58 @@ export default function CheckoutPage() {
                         currency: 'CAD',
                         locationId: process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID,
                         fulfillmentMethod,
-                        items: cart.map(item => ({
-                            // Use Square item variation ID so pricing rules/discounts auto-apply
-                            variationId: item.selectedVariation?.id,
-                            quantity: item.quantity,
-                            basePrice: item.basePrice,
-                            price: item.price,
-                        })),
+                        items: checkoutItems,
                         shippingAddress,
                         discount: getCombinedDiscount(),
                     }),
                 });
-                
-                console.log('🔍 calculate-order API response status:', response.status);
-                
-                if (response.ok) {
-                    const { order } = await response.json();
-                    console.log('🔍 calculate-order API success - order:', order);
-                    setCalculatedOrder(order);
-                    setCalculationVersion(v => v + 1);
-                    setError('');
-                } else {
-                    const errorData = await response.json();
-                    console.log('🔍 calculate-order API error:', errorData);
-                    const { error } = errorData;
-                    setError(error || 'Failed to calculate shipping and taxes.');
-                    setCalculatedOrder(null);
-                }
-            } catch (err: any) {
-                console.log('🔍 calculate-order API exception:', err);
-                setError(err.message || 'Failed to calculate totals.');
+                const data = await response.json() as { order?: CalculatedOrder; error?: string };
+                if (!response.ok) throw new Error(data.error ?? 'Failed to calculate shipping and taxes.');
+                if (!data.order) throw new Error('Failed to calculate shipping and taxes.');
+
+                setCalculatedOrder(data.order);
+                setCalculationVersion(version => version + 1);
+                setError('');
+            } catch (err) {
+                setError(errorMessage(err, 'Failed to calculate totals.'));
                 setCalculatedOrder(null);
             } finally {
                 setCalculating(false);
             }
         };
 
-        const debounceTimer = setTimeout(() => {
-            calculateOrder();
-        }, 800);
-
+        const debounceTimer = setTimeout(() => void calculateOrder(), 800);
         return () => clearTimeout(debounceTimer);
         // Depend on the code (a string), not the discount object, so applying or removing a
         // coupon refreshes the Square total without re-running on every render
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [cart, shippingAddress, fulfillmentMethod, appliedDiscount?.code]);
+    }, [cart, checkoutItems, shippingAddress, fulfillmentMethod, appliedDiscount?.code]);
 
     const validateShippingAddress = () => {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        const phoneRegex = /^[0-9]{10}$/;
-        const canadianPostalCodeRegex = /^[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d$/;
-
         if (!shippingAddress.name.trim()) return 'Name is required';
-        if (!emailRegex.test(shippingAddress.email)) return 'Invalid email address';
-        if (!phoneRegex.test(shippingAddress.phone)) return 'Invalid phone number (format: 123-456-7890)';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shippingAddress.email)) return 'Invalid email address';
+        if (!/^\d{10}$/.test(shippingAddress.phone)) return 'Enter a 10-digit phone number';
 
         // Local pickup paid by card doesn't need an address
-        const needsAddress = fulfillmentMethod === 'shipping' || paymentMethod === 'afterpay';
-        if (!needsAddress) return null;
+        if (fulfillmentMethod === 'pickup' && paymentMethod === 'card') return null;
 
-        if (!shippingAddress.street.trim()) return 'Street is required';
-        if (!shippingAddress.city.trim()) return 'City is required';
-        if (!shippingAddress.state.trim()) return 'Province is required';
-        if (!canadianPostalCodeRegex.test(shippingAddress.zipCode)) return 'Invalid postal code (format: A1A 1A1)';
-        if (!shippingAddress.country.trim()) return 'Country is required';
-
+        const required: [keyof ShippingAddress, string][] = [
+            ['street', 'Street is required'],
+            ['city', 'City is required'],
+            ['state', 'Province is required'],
+            ['country', 'Country is required'],
+        ];
+        const missing = required.find(([field]) => !shippingAddress[field].trim());
+        if (missing) return missing[1];
+        if (!/^[A-Za-z]\d[A-Za-z] ?\d[A-Za-z]\d$/.test(shippingAddress.zipCode)) return 'Invalid postal code (format: A1A 1A1)';
         return null;
     };
 
     function formatPhoneNumber(value: string): string {
-        const digits = value.replace(/\D/g, '').slice(0, 10); // only numbers, max 10
-        const parts = [];
-
-        if (digits.length > 0) parts.push('(' + digits.slice(0, 3));
-        if (digits.length >= 4) parts.push(') ' + digits.slice(3, 6));
-        if (digits.length >= 7) parts.push('-' + digits.slice(6, 10));
-
-        return parts.join('');
+        const digits = value.replace(/\D/g, '').slice(0, 10);
+        if (digits.length <= 3) return digits ? `(${digits}` : '';
+        if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+        return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
     }
 
     const handleApplyDiscount = async () => {
@@ -236,18 +208,16 @@ export default function CheckoutPage() {
                 })
             });
 
-            const result = await response.json();
+            const result = await response.json() as DiscountValidation;
 
             if (result.valid) {
-                console.log('🔍 Discount API Success:', result.discount);
                 setAppliedDiscount(result.discount);
                 setDiscountError('');
             } else {
-                console.log('🔍 Discount API Failed:', result.error);
-                setDiscountError(result.error || 'Invalid discount code');
+                setDiscountError(result.error ?? 'Invalid discount code');
                 setAppliedDiscount(null);
             }
-        } catch (error) {
+        } catch {
             setDiscountError('Failed to validate discount code');
             setAppliedDiscount(null);
         } finally {
@@ -286,22 +256,40 @@ export default function CheckoutPage() {
         };
     };
 
-    // Validate shipping information is complete
-    const isShippingInfoComplete = () => {
-        return (
-            shippingAddress.name.trim() &&
-            shippingAddress.email.trim() &&
-            shippingAddress.phone.trim() &&
-            shippingAddress.street.trim() &&
-            shippingAddress.city.trim() &&
-            shippingAddress.state.trim() &&
-            shippingAddress.zipCode.trim() &&
-            shippingAddress.country.trim()
-        );
-    };
+    const isShippingInfoComplete = () =>
+        (['name', 'email', 'phone', 'street', 'city', 'state', 'zipCode', 'country'] as const)
+            .every(field => shippingAddress[field].trim().length > 0);
 
     // Afterpay eligibility: typically $1-$2000 CAD equivalent + complete shipping info
     const isAfterpayEligible = getFinalTotal() >= 1 && getFinalTotal() <= 2000 && isShippingInfoComplete();
+
+
+    const currentTotalCents = () => calculatedOrder?.totalMoney?.amount != null
+        ? cents(calculatedOrder.totalMoney)
+        : Math.round(getFinalTotal() * 100);
+    const nameParts = shippingAddress.name.split(' ').filter(Boolean);
+    const contactNames = {
+        givenName: nameParts[0] ?? '',
+        familyName: nameParts.slice(1).join(' '),
+    };
+    const calculatedSubtotalCents = calculatedOrder?.lineItems?.reduce(
+        (sum, item) => sum + cents(item.basePriceMoney) * Number(item.quantity),
+        0,
+    );
+    const calculatedDiscountCents = cents(calculatedOrder?.totalDiscountMoney);
+    const calculatedTaxCents = cents(calculatedOrder?.totalTaxMoney);
+    const calculatedTotalCents = cents(calculatedOrder?.totalMoney);
+    const calculatedDiscountNames = Array.from(new Set((calculatedOrder?.discounts ?? [])
+        .map(discount => discount.name)
+        .filter((name): name is string => Boolean(name))));
+
+    let afterpayButtonClass = 'border-gray-300 bg-white text-gray-700 hover:border-gray-400';
+    if (paymentMethod === 'afterpay') afterpayButtonClass = 'border-blue-500 bg-blue-50 text-blue-700';
+    else if (!isAfterpayEligible) afterpayButtonClass = 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed';
+
+    let taxLabel = 'Enter address to calculate';
+    if (calculating) taxLabel = 'Calculating...';
+    else if (calculatedOrder) taxLabel = moneyText(calculatedTaxCents);
 
     // Sends browser-side payment failures (e.g. Afterpay popup errors) to the server logs,
     // since they never reach Square and would otherwise only show in the shopper's console
@@ -311,9 +299,7 @@ export default function CheckoutPage() {
         errors?: AfterpayTokenResult['errors'];
         message?: string;
     }) => {
-        const amountCents = calculatedOrder?.totalMoney?.amount != null
-            ? Number(calculatedOrder.totalMoney.amount)
-            : Math.round(getFinalTotal() * 100);
+        const amountCents = currentTotalCents();
         fetch('/api/checkout-log', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -331,8 +317,12 @@ export default function CheckoutPage() {
         setError('Afterpay couldn\'t complete this payment. Please try again or pay by card.');
     };
 
-    const handleCardTokenizeResponseReceived = async (token: any) => {
-        console.log('🔍 Payment token received:', token);
+    const handleCardTokenizeResponseReceived = async (tokenResult: SquareWeb.TokenResult | AfterpayTokenResult) => {
+        if (tokenResult.status !== 'OK' || !tokenResult.token) {
+            setError('Payment could not be tokenized. Please try again.');
+            return;
+        }
+
         const validationError = validateShippingAddress();
         if (validationError) {
             setError(validationError);
@@ -343,29 +333,18 @@ export default function CheckoutPage() {
         setError('');
 
         try {
-            // Use the same amount that Afterpay saw in PaymentRequestOptions
-            const finalAmount = calculatedOrder 
-                ? Number(calculatedOrder.totalMoney.amount) / 100 // Convert from cents to dollars, match PaymentRequest
-                : getFinalTotal();
-            
-            console.log('🔍 Final amount for payment:', finalAmount, 'CAD');
-            
+            const totalCents = currentTotalCents();
+            const totalDollars = totalCents / 100;
             const response = await fetch('/api/square-payment', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    sourceId: token.token,
-                    amount: Math.round(finalAmount * 100), // Convert to cents for Square API
-                    paymentMethod, // only used to label failure logs
+                    sourceId: tokenResult.token,
+                    amount: totalCents,
+                    paymentMethod,
                     afterpayAmountCents: paymentMethod === 'afterpay' ? afterpayAmountCentsRef.current : null,
                     currency: 'CAD',
-                    items: cart.map(item => ({
-                        // Use Square item variation ID so pricing rules/discounts auto-apply
-                        variationId: item.selectedVariation?.id,
-                        quantity: item.quantity,
-                        basePrice: item.basePrice,
-                        price: item.price,
-                    })),
+                    items: checkoutItems,
                     shippingAddress,
                     locationId: process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID,
                     fulfillmentMethod,
@@ -373,13 +352,17 @@ export default function CheckoutPage() {
                 }),
             });
 
+            const paymentData = await response.json().catch(() => ({})) as {
+                payment?: Square.Payment;
+                error?: string;
+            };
             if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.error
-                    ? `Your payment didn't go through: ${errorData.error}`
-                    : 'Your payment didn\'t go through. Please check your card details and try again.');
+                throw new Error(paymentData.error
+                    ? `Your payment didn't go through: ${paymentData.error}`
+                    : "Your payment didn't go through. Please check your card details and try again.");
             }
-            const { payment } = await response.json();
+            if (!paymentData.payment) throw new Error('Payment completed but no payment record was returned.');
+            const payment = paymentData.payment;
 
             // From here on the card has been charged, so nothing below may surface as a checkout error
             let orderResponse: Response | null = null;
@@ -392,17 +375,17 @@ export default function CheckoutPage() {
                     },
                     body: JSON.stringify({
                         items: cart.map(item => ({
-                            productId: item.product.id,
-                            variationId: item.selectedVariation?.id || null,
+                            productId: item.productId,
+                            variationId: item.variationId,
                             quantity: item.quantity,
-                            name: item.product.itemData!.name!,
-                            variationName: item.selectedVariation?.itemVariationData?.name || 'Default',
-                            price: Number(item.selectedVariation?.itemVariationData?.priceMoney?.amount || 0) / 100,
+                            name: item.name,
+                            variationName: item.variationName ?? 'Default',
+                            price: item.price,
                         })),
-                        totalAmount: finalAmount,
+                        totalAmount: totalDollars,
                         currency: 'CAD',
                         locationId: process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID,
-                        customerId: null, // Could be set if user is logged in
+                        customerId: null,
                         originalTotal: getCartTotal() + shippingCost,
                         discount: getCombinedDiscount(),
                         shippingAddress,
@@ -415,8 +398,6 @@ export default function CheckoutPage() {
             }
 
             if (orderResponse && !orderResponse.ok) {
-                // The card has already been charged and the order exists in Square, so don't
-                // show an error (people would pay again). Just log it for follow-up.
                 console.error('Payment succeeded but saving the order record failed', {
                     paymentId: payment.id,
                     status: orderResponse.status,
@@ -428,12 +409,12 @@ export default function CheckoutPage() {
                     orderId: payment.orderId ?? null,
                     receiptUrl: payment.receiptUrl ?? null,
                     receiptNumber: payment.receiptNumber ?? null,
-                    total: finalAmount,
+                    total: totalDollars,
                     fulfillmentMethod,
                     email: shippingAddress.email,
                     items: cart.map(item => ({
-                        name: item.product.itemData?.name ?? 'Item',
-                        variationName: item.selectedVariation?.itemVariationData?.name ?? null,
+                        name: item.name,
+                        variationName: item.variationName,
                         quantity: item.quantity,
                     })),
                 }));
@@ -441,8 +422,8 @@ export default function CheckoutPage() {
                 // The success page just shows less detail without it
             }
             router.push('/checkout/success');
-        } catch (err: any) {
-            setError(err.message || 'Something went wrong');
+        } catch (err) {
+            setError(errorMessage(err, 'Something went wrong'));
             setLoading(false);
         }
     };
@@ -666,13 +647,7 @@ export default function CheckoutPage() {
                                             type="button"
                                             onClick={() => setPaymentMethod('afterpay')}
                                             disabled={!isAfterpayEligible}
-                                            className={`w-full py-3 px-4 rounded-lg border-2 transition-colors ${
-                                                paymentMethod === 'afterpay'
-                                                    ? 'border-blue-500 bg-blue-50 text-blue-700'
-                                                    : !isAfterpayEligible
-                                                    ? 'border-gray-200 bg-gray-100 text-gray-400 cursor-not-allowed'
-                                                    : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
-                                            }`}
+                                            className={`w-full py-3 px-4 rounded-lg border-2 transition-colors ${afterpayButtonClass}`}
                                         >
                                             <div className="flex items-center justify-center gap-2">
                                                 Afterpay
@@ -709,37 +684,18 @@ export default function CheckoutPage() {
                                     locationId={process.env.NEXT_PUBLIC_SQUARE_LOCATION_ID!}
                                     cardTokenizeResponseReceived={handleCardTokenizeResponseReceived}
                                 createPaymentRequest={() => {
-                                    // Use calculatedOrder to match what the UI displays
-                                    afterpayAmountCentsRef.current = calculatedOrder?.totalMoney?.amount != null
-                                        ? Number(calculatedOrder.totalMoney.amount)
-                                        : Math.round(getFinalTotal() * 100);
-                                    const finalAmountForAfterpay = calculatedOrder 
-                                        ? Number(calculatedOrder.totalMoney.amount) / 100 // Convert from cents to dollars
-                                        : getFinalTotal();
-                                    
-                                    console.log('🔍 Afterpay PaymentRequest Debug:');
-                                    console.log('  - calculatedOrder.totalMoney.amount:', calculatedOrder?.totalMoney?.amount);
-                                    console.log('  - calculatedOrder exists:', !!calculatedOrder);
-                                    console.log('  - finalAmountForAfterpay:', finalAmountForAfterpay);
-                                    console.log('  - getFinalTotal():', getFinalTotal());
-                                    console.log('  - appliedDiscount:', appliedDiscount);
-                                    
-                                    if (!calculatedOrder) {
-                                        console.log('🚨 ERROR: calculatedOrder is null when PaymentRequest is called!');
-                                    }
-                                    
+                                    const totalCents = currentTotalCents();
+                                    afterpayAmountCentsRef.current = totalCents;
                                     return {
                                         countryCode: 'CA',
                                         currencyCode: 'CAD',
                                         total: {
-                                            amount: String(finalAmountForAfterpay),
+                                            amount: String(totalCents / 100),
                                             label: 'Total',
                                             pending: false,
                                         },
-                                        // Required for Afterpay
                                         shippingContact: {
-                                            familyName: shippingAddress.name.split(' ').slice(1).join(' ') || '',
-                                            givenName: shippingAddress.name.split(' ')[0] || '',
+                                            ...contactNames,
                                             email: shippingAddress.email,
                                             phone: shippingAddress.phone,
                                             countryCode: 'CA',
@@ -751,12 +707,11 @@ export default function CheckoutPage() {
                                     };
                                 }}
                                 createVerificationDetails={() => ({
-                                    amount: String(calculatedOrder ? calculatedOrder.totalMoney.amount : getFinalTotal() * 100),
+                                    amount: String(currentTotalCents()),
                                     currencyCode: 'CAD',
                                     intent: 'CHARGE',
                                     billingContact: {
-                                        familyName: shippingAddress.name.split(' ').slice(1).join(' ') || '',
-                                        givenName: shippingAddress.name.split(' ')[0] || '',
+                                        ...contactNames,
                                         email: shippingAddress.email,
                                         phone: shippingAddress.phone,
                                         countryCode: 'CA',
@@ -770,7 +725,7 @@ export default function CheckoutPage() {
                                 {paymentMethod === 'card' && (
                                     <div>
                                         <CreditCard
-                                            render={(Button: any) => (
+                                            render={(Button: (props: CreditCardPayButtonProps) => React.ReactElement | null) => (
                                                 <div className="flex justify-end mt-4">
                                                     <Button
                                                         css={{
@@ -885,30 +840,30 @@ export default function CheckoutPage() {
                         <div className="space-y-4">
                             {cart.map((item, index) => (
                                 <div
-                                    key={`${item.product.id}-${item.selectedVariation?.id}-${index}`}
+                                    key={`${item.productId}-${item.variationId ?? 'default'}-${index}`}
                                     className="flex justify-between items-center"
                                 >
                                     <div className="flex items-center gap-2">
                                         <span>{item.quantity}x</span>
                                         <div className="relative w-8 h-8 flex-shrink-0">
                                             <Image
-                                                src={(item.product.itemData as any).ecom_image_uris?.[0] || '/images/placeholder.png'}
-                                                alt={item.product.itemData!.name || 'Product Image'}
+                                                src={item.imageUrl ?? '/images/placeholder.png'}
+                                                alt={item.name}
                                                 fill
                                                 className="object-cover rounded"
                                             />
                                         </div>
                                         <div>
-                                            <span>{item.product.itemData!.name}</span>
-                                            {item.selectedVariation && (
+                                            <span>{item.name}</span>
+                                            {item.variationName && (
                                                 <span className="text-gray-600 block text-sm">
-                                                    ({item.selectedVariation.itemVariationData?.name || 'Default'})
+                                                    ({item.variationName})
                                                 </span>
                                             )}
                                         </div>
                                     </div>
                                     <span>
-                                        C${(Number(item.selectedVariation?.itemVariationData?.priceMoney?.amount || 0) / 100 * item.quantity).toFixed(2)}
+                                        C${(item.price * item.quantity).toFixed(2)}
                                     </span>
                                 </div>
                             ))}
@@ -916,9 +871,8 @@ export default function CheckoutPage() {
                                 <div className="flex justify-between">
                                     <span>Subtotal</span>
                                     <span>
-                                        {calculatedOrder
-                                            ? `C$${(calculatedOrder.lineItems?.reduce((sum: number, item: any) => 
-                                                sum + Number(item.basePriceMoney?.amount || 0) * parseInt(item.quantity || '1'), 0) / 100).toFixed(2)}`
+                                        {calculatedOrder && calculatedSubtotalCents != null
+                                            ? moneyText(calculatedSubtotalCents)
                                             : `C$${getCartTotal().toFixed(2)}`}
                                     </span>
                                 </div>
@@ -942,10 +896,10 @@ export default function CheckoutPage() {
                                         </div>
                                     )
                                 )}
-                                {calculatedOrder && Number(calculatedOrder.totalDiscountMoney?.amount ?? 0) > 0 ? (
+                                {calculatedOrder && calculatedDiscountCents > 0 ? (
                                     <div className="flex justify-between text-green-600">
                                         <span>Discounts</span>
-                                        <span>-C${(Number(calculatedOrder.totalDiscountMoney.amount) / 100).toFixed(2)}</span>
+                                        <span>-{moneyText(calculatedDiscountCents)}</span>
                                     </div>
                                 ) : (
                                     <>
@@ -963,28 +917,22 @@ export default function CheckoutPage() {
                                         )}
                                     </>
                                 )}
-                                {calculatedOrder?.discounts?.length > 0 && (
+                                {calculatedDiscountNames.length > 0 && (
                                     <div className="text-xs text-gray-600">
-                                        Applied: {Array.from(new Set((calculatedOrder.discounts || [])
-                                            .map((d: any) => d?.discount?.name || d?.name)
-                                            .filter(Boolean))).join(', ')}
+                                        Applied: {calculatedDiscountNames.join(', ')}
                                     </div>
                                 )}
                                 <div className="flex justify-between">
                                     <span>Tax</span>
                                     <span>
-                                        {calculating
-                                            ? 'Calculating...'
-                                            : calculatedOrder
-                                                ? `C$${(Number(calculatedOrder.totalTaxMoney.amount) / 100).toFixed(2)}`
-                                                : 'Enter address to calculate'}
+                                        {taxLabel}
                                     </span>
                                 </div>
                                 <div className="flex justify-between font-semibold">
                                     <span>Total</span>
                                     <span>
                                         {calculatedOrder
-                                            ? `C$${(Number(calculatedOrder.totalMoney.amount) / 100).toFixed(2)}`
+                                            ? moneyText(calculatedTotalCents)
                                             : `C$${(getCartTotal() + (fulfillmentMethod === 'shipping' ? 25 : 0)).toFixed(2)}`}
                                     </span>
                                 </div>

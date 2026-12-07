@@ -32,7 +32,8 @@ function getToken(request: Request): string | null {
     // Admin pages that don't send a header still carry the adminToken cookie
     const cookieHeader = request.headers.get('cookie') ?? '';
     const match = cookieHeader.match(/(?:^|;\s*)adminToken=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : null;
+    const token = match?.[1];
+    return token ? decodeURIComponent(token) : null;
 }
 
 /**

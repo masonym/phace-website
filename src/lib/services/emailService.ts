@@ -328,19 +328,22 @@ ${rows}
             ? `Good news, ${firstName}! Your order has shipped.`
             : `Good news, ${firstName}! Your order is ready to pick up at the clinic.`;
 
-        const detailBox = isShipped
-            ? (data.trackingNumber ? `
-                <p style="margin:0 0 4px;font-size:12px;color:#999;text-transform:uppercase;letter-spacing:1px;">Tracking</p>
-                <p style="margin:0;color:#59637E;font-size:15px;font-weight:700;font-family:monospace;">${escapeHtml(data.trackingNumber)}</p>
-                ${data.carrier ? `<p style="margin:4px 0 0;color:#59637E;font-size:14px;">${escapeHtml(data.carrier)}</p>` : ''}
-            ` : '')
-            : `
+        let detailBox = `
                 <p style="margin:0 0 4px;font-size:12px;color:#999;text-transform:uppercase;letter-spacing:1px;">Pickup Location</p>
                 <p style="margin:0;color:#59637E;font-size:14px;line-height:1.6;">
                     ${escapeHtml(CLINIC.name)}<br>
                     ${escapeHtml(CLINIC_ADDRESS_ONE_LINE)}
                 </p>
             `;
+        if (isShipped && data.trackingNumber) {
+            detailBox = `
+                <p style="margin:0 0 4px;font-size:12px;color:#999;text-transform:uppercase;letter-spacing:1px;">Tracking</p>
+                <p style="margin:0;color:#59637E;font-size:15px;font-weight:700;font-family:monospace;">${escapeHtml(data.trackingNumber)}</p>
+                ${data.carrier ? `<p style="margin:4px 0 0;color:#59637E;font-size:14px;">${escapeHtml(data.carrier)}</p>` : ''}
+            `;
+        } else if (isShipped) {
+            detailBox = '';
+        }
 
         const html = EmailService.wrapInBrandedShell(`
                 <tr>

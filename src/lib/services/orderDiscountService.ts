@@ -1,17 +1,15 @@
-import { SquareClient, SquareEnvironment } from 'square';
-import { SimpleCouponService, SimpleCoupon } from '@/lib/services/simpleCouponService';
+import { squareClient } from '@/lib/services/squareClient';
+import type { Square } from 'square';
+
+import type { SimpleCoupon } from '@/lib/services/simpleCouponService';
+import { SimpleCouponService } from '@/lib/services/simpleCouponService';
 import { calculateB2G1DiscountFromPrices } from '@/lib/utils/promotions';
-import { isCannotShip } from '@/lib/utils/shipping';
+import { isCannotShip, shippingCents } from '@/lib/utils/shipping';
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === 'production'
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
 
-interface OrderItemInput {
+
+export interface OrderItemInput {
     variationId?: string;
     catalogObjectId?: string;
     quantity: number;
@@ -192,6 +190,119 @@ export async function findUnshippableItems(items: OrderItemInput[]): Promise<str
         .filter((line) => isCannotShip(line.categoryIds))
         .map((line) => line.itemName || 'An item in your cart');
     return Array.from(new Set(names));
+}
+
+
+export interface StoreShippingAddress {
+    name: string;
+    street: string;
+    city: string;
+    state: string;
+    zipCode: string;
+}
+
+export interface BuildStoreOrderParams {
+    items: OrderItemInput[];
+    currency: Square.Currency;
+    locationId: string;
+    fulfillmentMethod: 'shipping' | 'pickup';
+    discountCode?: string | null;
+    shippingAddress?: StoreShippingAddress;
+    /** Payment orders need Square fulfillment records; calculation previews do not. */
+    includeFulfillment?: boolean;
+}
+
+function shipmentFulfillment(shippingAddress: StoreShippingAddress): Square.Fulfillment {
+    return {
+        type: 'SHIPMENT',
+        state: 'PROPOSED',
+        shipmentDetails: {
+            recipient: {
+                displayName: shippingAddress.name,
+                address: {
+                    addressLine1: shippingAddress.street,
+                    locality: shippingAddress.city,
+                    administrativeDistrictLevel1: shippingAddress.state,
+                    postalCode: shippingAddress.zipCode,
+                    country: 'CA',
+                },
+            },
+        },
+    };
+}
+
+function pickupFulfillment(shippingAddress: StoreShippingAddress): Square.Fulfillment {
+    return {
+        type: 'PICKUP',
+        state: 'PROPOSED',
+        pickupDetails: {
+            recipient: { displayName: shippingAddress.name },
+            isCurbsidePickup: false,
+            note: 'Order ready for pickup.',
+            scheduleType: 'ASAP',
+        },
+    };
+}
+
+/**
+ * Builds the same catalog-priced Square order used by both checkout total preview and payment.
+ * Keeping this in one place prevents the preview and the charge from drifting apart.
+ */
+export async function buildStoreOrder({
+    items,
+    currency,
+    locationId,
+    fulfillmentMethod,
+    discountCode,
+    shippingAddress,
+    includeFulfillment = false,
+}: BuildStoreOrderParams): Promise<{ order: Square.Order; resolvedDiscount: ResolvedDiscount | null }> {
+    const order: Square.Order = {
+        locationId,
+        pricingOptions: {
+            autoApplyDiscounts: true,
+            autoApplyTaxes: true,
+        },
+        lineItems: items.map(item => ({
+            // Use Square catalog variation IDs so pricing rules/discounts auto-apply.
+            catalogObjectId: item.catalogObjectId ?? item.variationId,
+            quantity: item.quantity.toString(),
+        })),
+    };
+
+    // Only the coupon code is taken from the browser; the amount is worked out here
+    const resolvedDiscount = await resolveOrderDiscount(items, discountCode);
+    if (resolvedDiscount) {
+        order.discounts = [{
+            name: `${resolvedDiscount.name} (${resolvedDiscount.code})`,
+            type: 'FIXED_AMOUNT',
+            amountMoney: {
+                amount: BigInt(Math.round(resolvedDiscount.discountAmount * 100)),
+                currency,
+            },
+            scope: 'ORDER',
+        }];
+    }
+
+    const shippingCharge = fulfillmentMethod === 'shipping' ? shippingCents() : 0;
+    if (shippingCharge > 0) {
+        order.serviceCharges = [{
+            name: 'Shipping',
+            amountMoney: {
+                amount: BigInt(shippingCharge),
+                currency,
+            },
+            calculationPhase: 'TOTAL_PHASE',
+        }];
+    }
+
+    if (includeFulfillment && shippingAddress) {
+        order.fulfillments = [fulfillmentMethod === 'shipping'
+            ? shipmentFulfillment(shippingAddress)
+            : pickupFulfillment(shippingAddress)];
+    }
+
+    return { order, resolvedDiscount };
 }
 
 /** Customer-facing message for a shipped order holding items that can't be shipped. */

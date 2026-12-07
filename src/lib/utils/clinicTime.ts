@@ -18,24 +18,24 @@ class ClinicZone extends Zone {
         return ts >= PERMANENT_UTC_MINUS_7_FROM ? permanentZone : historicZone;
     }
 
-    get type() { return 'clinic'; }
-    get name() { return CLINIC_TIME_ZONE; }
-    get isUniversal() { return false; }
-    get isValid() { return true; }
+    override get type() { return 'clinic'; }
+    override get name() { return CLINIC_TIME_ZONE; }
+    override get isUniversal() { return false; }
+    override get isValid() { return true; }
 
-    offset(ts: number): number {
+    override offset(ts: number): number {
         return this.pick(ts).offset(ts);
     }
 
-    offsetName(ts: number, opts: ZoneOffsetOptions): string {
+    override offsetName(ts: number, opts: ZoneOffsetOptions): string {
         return this.pick(ts).offsetName(ts, opts) ?? '';
     }
 
-    formatOffset(ts: number, format: ZoneOffsetFormat): string {
+    override formatOffset(ts: number, format: ZoneOffsetFormat): string {
         return this.pick(ts).formatOffset(ts, format);
     }
 
-    equals(other: Zone): boolean {
+    override equals(other: Zone): boolean {
         return other instanceof ClinicZone;
     }
 }

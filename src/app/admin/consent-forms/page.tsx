@@ -8,7 +8,7 @@ import ConsentFormRenderer from '@/components/booking/ConsentFormRenderer';
 import { adminFetch } from '@/lib/auth/clientSession';
 import { normalizeConsentForm } from '@/lib/utils/consentForms';
 import { formatClinicTime } from '@/lib/utils/clinicTime';
-import { ConsentForm } from '@/types/consentForm';
+import type { ConsentForm } from '@/types/consentForm';
 import type { CatalogSnapshot } from '@/lib/services/adminCatalogService';
 
 interface PickerCategory {
@@ -185,15 +185,19 @@ export default function ConsentFormsPage() {
                 </div>
             )}
 
-            {tab === 'responses' ? (
-                <ConsentResponses forms={consentForms} />
-            ) : loading ? (
-                <div className="flex justify-center items-center h-64">
-                    <Loader2 className="h-8 w-8 animate-spin" />
-                </div>
-            ) : consentForms.length === 0 ? (
-                <div className="text-center py-10 text-gray-500 bg-white rounded-lg border">No consent forms yet</div>
-            ) : (
+            {(() => {
+                if (tab === 'responses') return <ConsentResponses forms={consentForms} />;
+                if (loading) {
+                    return (
+                        <div className="flex justify-center items-center h-64">
+                            <Loader2 className="h-8 w-8 animate-spin" />
+                        </div>
+                    );
+                }
+                if (consentForms.length === 0) {
+                    return <div className="text-center py-10 text-gray-500 bg-white rounded-lg border">No consent forms yet</div>;
+                }
+                return (
                 <div className="space-y-4">
                     {consentForms.map(form => {
                         const services = form.serviceIds.length;
@@ -250,7 +254,8 @@ export default function ConsentFormsPage() {
                         );
                     })}
                 </div>
-            )}
+                );
+            })()}
 
             {showForm && (
                 <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -280,7 +285,7 @@ export default function ConsentFormsPage() {
                             </button>
                         </div>
                         <div className="p-4">
-                            <ConsentFormRenderer form={previewForm} onChange={() => { }} categoryId="" />
+                            <ConsentFormRenderer form={previewForm} onChange={() => { }} />
                         </div>
                     </div>
                 </div>

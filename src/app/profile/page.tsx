@@ -18,6 +18,52 @@ interface Appointment {
   status: string;
 }
 
+function AppointmentList({ appointments, loading, emptyMessage, kind }: {
+  appointments: Appointment[];
+  loading: boolean;
+  emptyMessage: string;
+  kind: 'upcoming' | 'past';
+}) {
+  if (loading) {
+    return (
+      <div className="text-center py-4">
+        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-accent-soft mx-auto"></div>
+      </div>
+    );
+  }
+  if (appointments.length === 0) return <p className="text-sm text-gray-500 mt-2">{emptyMessage}</p>;
+
+  const badge = kind === 'upcoming'
+    ? { text: 'Upcoming', className: 'bg-green-100 text-green-800' }
+    : { text: 'Completed', className: 'bg-gray-100 text-gray-800' };
+
+  return (
+    <div className="space-y-4">
+      {appointments.map((apt) => (
+        <div key={apt.id} className="bg-gray-50 p-4 rounded-lg">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="font-medium text-gray-900">{apt.serviceName}</p>
+              <p className="text-sm text-gray-500">with {apt.staffName}</p>
+              <p className="text-sm text-gray-500 mt-1">
+                {formatClinicTime(apt.startTime, 'cccc, LLLL d, yyyy')}
+              </p>
+              <p className="text-sm text-gray-500">
+                {formatClinicTime(apt.startTime, 'h:mm a')}
+                {' - '}
+                {formatClinicTime(apt.endTime, 'h:mm a')}
+              </p>
+            </div>
+            <span className={`px-2 py-1 text-xs font-medium rounded-full ${badge.className}`}>
+              {badge.text}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Profile() {
   const { isAuthenticated, isLoading, isAdmin, user, signOut, refreshUser, getIdToken } = useAuth();
   const router = useRouter();
@@ -204,72 +250,12 @@ export default function Profile() {
                   Book New Appointment
                 </Link>
               </div>
-              {loadingAppointments ? (
-                <div className="text-center py-4">
-                  <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-accent-soft mx-auto"></div>
-                </div>
-              ) : upcomingAppointments.length > 0 ? (
-                <div className="space-y-4">
-                  {upcomingAppointments.map((apt) => (
-                    <div key={apt.id} className="bg-gray-50 p-4 rounded-lg">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="font-medium text-gray-900">{apt.serviceName}</p>
-                          <p className="text-sm text-gray-500">with {apt.staffName}</p>
-                          <p className="text-sm text-gray-500 mt-1">
-                            {formatClinicTime(apt.startTime, 'cccc, LLLL d, yyyy')}
-                          </p>
-                          <p className="text-sm text-gray-500">
-                            {formatClinicTime(apt.startTime, 'h:mm a')}
-                            {' - '}
-                            {formatClinicTime(apt.endTime, 'h:mm a')}
-                          </p>
-                        </div>
-                        <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-800 rounded-full">
-                          Upcoming
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-500 mt-2">No upcoming appointments</p>
-              )}
+              <AppointmentList appointments={upcomingAppointments} loading={loadingAppointments} emptyMessage="No upcoming appointments" kind="upcoming" />
             </div>
 
             <div>
               <h3 className="text-lg font-medium text-gray-900 mb-4">Past Appointments</h3>
-              {loadingAppointments ? (
-                <div className="text-center py-4">
-                  <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-accent-soft mx-auto"></div>
-                </div>
-              ) : pastAppointments.length > 0 ? (
-                <div className="space-y-4">
-                  {pastAppointments.map((apt) => (
-                    <div key={apt.id} className="bg-gray-50 p-4 rounded-lg">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="font-medium text-gray-900">{apt.serviceName}</p>
-                          <p className="text-sm text-gray-500">with {apt.staffName}</p>
-                          <p className="text-sm text-gray-500 mt-1">
-                            {formatClinicTime(apt.startTime, 'cccc, LLLL d, yyyy')}
-                          </p>
-                          <p className="text-sm text-gray-500">
-                            {formatClinicTime(apt.startTime, 'h:mm a')}
-                            {' - '}
-                            {formatClinicTime(apt.endTime, 'h:mm a')}
-                          </p>
-                        </div>
-                        <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded-full">
-                          Completed
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-500 mt-2">No past appointments</p>
-              )}
+              <AppointmentList appointments={pastAppointments} loading={loadingAppointments} emptyMessage="No past appointments" kind="past" />
             </div>
           </div>
         </div>

@@ -1,237 +1,354 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import Image from 'next/image';
-import { BookingCache } from '@/lib/cache/bookingCache';
+import { useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { isBookableCategory } from '@/lib/config/booking';
+import type { Service, ServiceCategory, ServiceVariation } from '@/lib/services/squareBookingService';
 
-interface ServiceVariation {
-  id: string;
-  name: string;
-  price: number;
-  duration: number;
-  isActive: boolean;
-}
+type Category = ServiceCategory & { services?: Service[] };
 
-interface Service {
-  id: string;
-  name: string;
-  description?: string;
-  duration: number;
-  price: number;
-  imageUrl?: string;
-  categoryId: string;
-  isActive: boolean;
-  variationId: string;
-  variations?: ServiceVariation[];
-}
+export type ServiceChoiceResult =
+  | { type: 'service'; service: Service }
+  | { type: 'variation'; service: Service; variation: ServiceVariation };
 
-interface Category {
-  id: string;
-  name: string;
-  description?: string;
-  services?: Service[];
-  imageUrl?: string;
-  isActive: boolean;
-}
+export type ServiceSelectionResult =
+  | { type: 'category'; category: Category }
+  | ServiceChoiceResult;
 
 interface Props {
   mode: 'category' | 'service' | 'variation';
   categoryId?: string;
   service?: Service;
-  onSelect: (item: any) => void;
+  onSelect: (selection: ServiceSelectionResult) => void;
   /** Category step only: a service picked from search, with the category it belongs to */
-  onSelectService?: (selection: ServiceSelectionResult, categoryId: string) => void;
+  onSelectService?: (selection: ServiceChoiceResult, categoryId: string) => void;
   onBack?: () => void;
-  preloadStaffForServices?: (services: Service[]) => void;
 }
 
-export type ServiceSelectionResult =
-  | { type: 'service'; service: Service }
-  | { type: 'variation'; service: Service; variation: ServiceVariation };
+interface SearchResult {
+  service: Service;
+  categoryId: string;
+  categoryName: string;
+}
 
-/** Multi-variation services go to the variation step; others are picked with their only variation */
-function selectionFor(service: Service): ServiceSelectionResult {
-  if (service.variations && service.variations.length > 1) {
-    return { type: 'service', service };
-  }
-  const variation = service.variations && service.variations.length === 1
-    ? service.variations[0]
-    : {
-      id: service.variationId || service.id,
-      name: 'Standard',
-      price: service.price,
-      duration: service.duration,
-      isActive: true
-    };
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Request failed');
+  return response.json() as Promise<T>;
+}
+
+async function fetchServicesFor(categoryId: string): Promise<Service[]> {
+  const data = await fetchJson<{ services?: Service[] }[]>(
+    `/api/booking/services?categoryId=${encodeURIComponent(categoryId)}`
+  );
+  return data[0]?.services ?? [];
+}
+
+/** Multi-variation services go to the variation step; others are picked with their only variation. */
+function selectionFor(service: Service): ServiceChoiceResult {
+  if (service.variations.length > 1) return { type: 'service', service };
+  const variation = service.variations[0] ?? {
+    id: service.variationId,
+    name: 'Standard',
+    price: service.price,
+    duration: service.duration,
+    isActive: true,
+    version: 0,
+  };
   return { type: 'variation', service, variation };
 }
 
-const fetchServicesFor = (catId: string): Promise<Service[]> =>
-  BookingCache.getServicesByCategory(catId, async () => {
-    const response = await fetch(`/api/booking/services?categoryId=${encodeURIComponent(catId)}`);
-    if (!response.ok) throw new Error('Failed to fetch services');
-    const data = await response.json();
+const formatDuration = (durationMs: number) => {
+  const minutes = durationMs >= 1000 ? durationMs / 60000 : durationMs;
+  return `${Math.round(minutes)} min`;
+};
 
-    if (data && data.length > 0 && Array.isArray(data[0].services)) {
-      return data[0].services;
-    }
-    return [];
-  });
+const formatPrice = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-export default function ServiceSelection({ mode, categoryId, service, onSelect, onSelectService, onBack, preloadStaffForServices }: Props) {
+function SelectCard({ onActivate, children }: { onActivate: () => void; children: ReactNode }) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onActivate}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onActivate();
+        }
+      }}
+      className="bg-white rounded-lg shadow-md overflow-hidden cursor-pointer transform transition-transform duration-200 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      {children}
+    </div>
+  );
+}
+
+function PriceAndDuration({ price, duration, plus = false }: { price: number; duration: number; plus?: boolean }) {
+  return (
+    <div className="flex justify-between items-center text-sm">
+      <span className="text-accent font-bold">{formatPrice(price)}{plus && '+'}</span>
+      <span className="text-gray-500">{formatDuration(duration)}</span>
+    </div>
+  );
+}
+
+function SearchResults({
+  results,
+  loading,
+  query,
+  clearQuery,
+  onSelectService,
+}: {
+  results: SearchResult[];
+  loading: boolean;
+  query: string;
+  clearQuery: () => void;
+  onSelectService?: (selection: ServiceChoiceResult, categoryId: string) => void;
+}) {
+  if (loading) return <p className="text-center text-gray-600 py-8">Searching services...</p>;
+  if (results.length === 0) {
+    return (
+      <div className="text-center py-8">
+        <p className="text-gray-600 mb-3">No services match &ldquo;{query}&rdquo;.</p>
+        <button onClick={clearQuery} className="text-accent underline">Browse all categories</button>
+      </div>
+    );
+  }
+  return (
+    <>
+      {results.map(({ service, categoryId, categoryName }) => (
+        <SelectCard
+          key={`${categoryId}-${service.id}`}
+          onActivate={() => onSelectService?.(selectionFor(service), categoryId)}
+        >
+          <div className="p-4">
+            <p className="text-xs uppercase tracking-wide text-gray-500 mb-1">{categoryName}</p>
+            <h3 className="text-xl font-semibold mb-2">{service.name}</h3>
+            <PriceAndDuration price={service.price} duration={service.duration} plus={service.variations.length > 1} />
+          </div>
+        </SelectCard>
+      ))}
+    </>
+  );
+}
+
+function CategoryList({ categories, onSelect }: { categories: Category[]; onSelect: (selection: ServiceSelectionResult) => void }) {
+  return (
+    <>
+      {categories.map((category) => (
+        <SelectCard key={category.id} onActivate={() => onSelect({ type: 'category', category })}>
+          <div className="p-4">
+            <h3 className="text-xl font-semibold mb-2">{category.name}</h3>
+            {category.description && <p className="text-gray-600">{category.description}</p>}
+          </div>
+        </SelectCard>
+      ))}
+    </>
+  );
+}
+
+function ServiceList({ services, onSelect }: { services: Service[]; onSelect: (selection: ServiceSelectionResult) => void }) {
+  return (
+    <>
+      {services.map((service) => (
+        <SelectCard key={service.id} onActivate={() => onSelect(selectionFor(service))}>
+          <div className="p-4">
+            <h3 className="text-xl font-semibold mb-2">{service.name}</h3>
+            {service.description && <p className="text-gray-600 mb-2">{service.description}</p>}
+            {service.variations.length > 1 && (
+              <p className="text-sm text-accent font-medium">{service.variations.length} variations available</p>
+            )}
+          </div>
+          <div className="p-4">
+            <PriceAndDuration price={service.price} duration={service.duration} plus={service.variations.length > 1} />
+          </div>
+        </SelectCard>
+      ))}
+    </>
+  );
+}
+
+function VariationList({
+  service,
+  variations,
+  onSelect,
+}: {
+  service: Service;
+  variations: ServiceVariation[];
+  onSelect: (selection: ServiceSelectionResult) => void;
+}) {
+  return (
+    <>
+      {variations.map((variation) => (
+        <SelectCard key={variation.id} onActivate={() => onSelect({ type: 'variation', service, variation })}>
+          <div className="p-4">
+            <h3 className="text-xl font-semibold mb-2">{variation.name}</h3>
+            <p className="text-gray-600 mb-2">{service.description ?? ''}</p>
+          </div>
+          <div className="p-4 border-t border-gray-100">
+            <PriceAndDuration price={variation.price} duration={variation.duration} />
+          </div>
+        </SelectCard>
+      ))}
+    </>
+  );
+}
+
+function emptyMessage(mode: Props['mode']): string {
+  switch (mode) {
+    case 'category': return 'No service categories found. Please check back later.';
+    case 'service': return 'No services found in this category. Please select a different category.';
+    case 'variation': return 'No variations found for this service. Please select a different service.';
+  }
+}
+
+export default function ServiceSelection({ mode, categoryId, service, onSelect, onSelectService, onBack }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [variations, setVariations] = useState<ServiceVariation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(mode !== 'variation');
   const [error, setError] = useState('');
-  const [selectedCategoryName, setSelectedCategoryName] = useState<string>('');
-  const [selectedServiceName, setSelectedServiceName] = useState<string>('');
-  const [categoriesLoaded, setCategoriesLoaded] = useState<boolean>(false);
-
-  const fetchServicesForCategory = async (catId: string) => {
-    try {
-      setLoading(true);
-      console.log("Fetching services for category:", catId);
-
-      // Use the BookingCache to get services (either from cache or fresh)
-      const services = await fetchServicesFor(catId);
-
-      console.log("Services returned:", services.length);
-      setServices(services);
-
-      // If preloadStaffForServices is provided, call it with the loaded services
-      // This allows the parent to start pre-loading staff data for these services
-      if (preloadStaffForServices && services.length > 0) {
-        preloadStaffForServices(services);
-      }
-    } catch (err: any) {
-      console.error("Error fetching services:", err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchCategories = async () => {
-    try {
-      setLoading(true);
-      console.log("Fetching categories");
-
-      // Use the BookingCache to get categories (either from cache or fresh)
-      const allCategories = await BookingCache.getCategories(async () => {
-        const response = await fetch('/api/booking/services');
-        if (!response.ok) throw new Error('Failed to fetch categories');
-        return await response.json();
-      });
-
-      // Hide inactive categories and ones used for retail/promos ("Add-ons", "Gift Cards", "Retail", ...)
-      const activeCategories = allCategories.filter(isBookableCategory);
-
-      console.log("Active categories:", activeCategories.length);
-      setCategories(activeCategories);
-    } catch (err: any) {
-      console.error("Error fetching categories:", err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-      setCategoriesLoaded(true);
-    }
-  };
-
-  // Fetch categories when in category mode
-  useEffect(() => {
-    if (mode === 'category' || mode === 'service' && !categoriesLoaded) {
-      fetchCategories();
-    }
-  }, [mode, categoriesLoaded]);
-
-  // Fetch services for a specific category
-  useEffect(() => {
-    // Only fetch services when in service mode and we have a categoryId
-    if (mode === 'service' && categoryId) {
-      console.log("Service mode with categoryId:", categoryId);
-      console.log("Categories:", categories);
-      // Find the selected category name
-      const category = categories.find(c => c.id === categoryId);
-      console.log("Categories:", categories.length);
-      if (category) {
-        setSelectedCategoryName(category.name);
-      } else {
-        setSelectedCategoryName("");
-      }
-
-      fetchServicesForCategory(categoryId);
-    }
-  }, [mode, categoryId, categories]);
-
-  // Set variations when in variation mode
-  useEffect(() => {
-    if (mode === 'variation' && service) {
-      setSelectedServiceName(service.name);
-      if (service.variations && service.variations.length > 0) {
-        setVariations(service.variations);
-        setLoading(false);
-      } else {
-        // If there are no variations, create a default one based on the service
-        setVariations([{
-          id: service.variationId || service.id,
-          name: 'Standard',
-          price: service.price,
-          duration: service.duration,
-          isActive: true
-        }]);
-        setLoading(false);
-      }
-    }
-  }, [mode, service]);
-
-  // Search across every category from the first step
+  const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState('');
-  const [allServices, setAllServices] = useState<{ service: Service; categoryId: string; categoryName: string }[] | null>(null);
+  const [allServices, setAllServices] = useState<SearchResult[] | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
-  const trimmedQuery = query.trim().toLowerCase();
+  const trimmedQuery = query.trim();
 
   useEffect(() => {
-    if (mode !== 'category' || trimmedQuery.length < 2 || allServices || searchLoading || categories.length === 0) return;
-    setSearchLoading(true);
-    Promise.all(categories.map(async (category) => {
-      try {
-        const list = await fetchServicesFor(category.id);
-        return list
-          .filter((item) => item.isActive !== false)
-          .map((item) => ({ service: item, categoryId: category.id, categoryName: category.name }));
-      } catch {
-        return [];
-      }
-    }))
-      .then((lists) => setAllServices(lists.flat()))
-      .finally(() => setSearchLoading(false));
-  }, [mode, trimmedQuery, allServices, searchLoading, categories]);
+    if (mode === 'variation') return;
 
-  const searchResults = trimmedQuery.length >= 2 && allServices
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const allCategories = await fetchJson<Category[]>('/api/booking/services');
+        const bookableCategories = allCategories.filter(isBookableCategory);
+        if (!active) return;
+        setCategories(bookableCategories);
+
+        if (mode === 'service' && categoryId) {
+          const categoryServices = await fetchServicesFor(categoryId);
+          setServices(categoryServices);
+        }
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load services');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    void load();
+    return () => { active = false; };
+  }, [mode, categoryId, reloadKey]);
+
+  // Lazily load every bookable service the first time someone searches.
+  useEffect(() => {
+    if (mode !== 'category' || trimmedQuery.length < 2 || allServices || categories.length === 0) return;
+
+    let active = true;
+    const load = async () => {
+      setSearchLoading(true);
+      const lists = await Promise.all(categories.map(async (category) => {
+        try {
+          const categoryServices = await fetchServicesFor(category.id);
+          return categoryServices
+            .filter(item => item.isActive)
+            .map(item => ({ service: item, categoryId: category.id, categoryName: category.name }));
+        } catch {
+          return [];
+        }
+      }));
+      if (active) {
+        setAllServices(lists.flat());
+        setSearchLoading(false);
+      }
+    };
+
+    void load();
+    return () => { active = false; };
+  }, [mode, trimmedQuery.length, allServices, categories]);
+
+  const variations = useMemo(() => {
+    if (!service) return [];
+    if (service.variations.length > 0) return service.variations;
+    return [{
+      id: service.variationId,
+      name: 'Standard',
+      price: service.price,
+      duration: service.duration,
+      isActive: true,
+      version: 0,
+    }];
+  }, [service]);
+
+  const normalizedQuery = trimmedQuery.toLowerCase();
+  const searchResults = normalizedQuery.length >= 2 && allServices
     ? allServices.filter(({ service: item }) =>
-        item.name.toLowerCase().includes(trimmedQuery) ||
-        (item.description ?? '').toLowerCase().includes(trimmedQuery))
+        item.name.toLowerCase().includes(normalizedQuery) ||
+        (item.description ?? '').toLowerCase().includes(normalizedQuery))
     : [];
 
-  // Cards are clickable divs (they contain headings), so give them button semantics for keyboard users
-  const cardProps = (onActivate: () => void) => ({
-    role: 'button' as const,
-    tabIndex: 0,
-    onClick: onActivate,
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        onActivate();
-      }
-    },
-  });
+  const selectedCategoryName = categories.find(category => category.id === categoryId)?.name ?? '';
+  let title = `Select a ${service?.name ?? ''} Variation`;
+  if (mode === 'category') title = 'Select a Service Category';
+  if (mode === 'service') title = `Select a Service from ${selectedCategoryName}`;
 
-  const formatDuration = (durationMs: number) => {
-    // Convert from milliseconds to minutes if needed
-    const minutes = durationMs >= 1000 ? durationMs / 60000 : durationMs;
-    return `${minutes} min`;
+  const retry = () => setReloadKey(key => key + 1);
+
+  const content = () => {
+    if (loading) {
+      return (
+        <div className="flex justify-center items-center h-64">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary" />
+        </div>
+      );
+    }
+
+    if (error) {
+      return (
+        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4">
+          <strong className="font-bold">Error:</strong>
+          <span className="block sm:inline"> {error}</span>
+          <button
+            className="mt-2 bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 rounded"
+            onClick={retry}
+          >
+            Try Again
+          </button>
+        </div>
+      );
+    }
+
+    if (mode === 'category' && normalizedQuery.length >= 2) {
+      return (
+        <SearchResults
+          results={searchResults}
+          loading={searchLoading || !allServices}
+          query={trimmedQuery}
+          clearQuery={() => setQuery('')}
+          onSelectService={onSelectService}
+        />
+      );
+    }
+
+    if (mode === 'category' && categories.length > 0) {
+      return <CategoryList categories={categories} onSelect={onSelect} />;
+    }
+
+    if (mode === 'service' && services.length > 0) {
+      return <ServiceList services={services} onSelect={onSelect} />;
+    }
+
+    if (mode === 'variation' && service && variations.length > 0) {
+      return <VariationList service={service} variations={variations} onSelect={onSelect} />;
+    }
+
+    return (
+      <div className="col-span-3 text-center py-10">
+        <p className="text-xl text-gray-600">{emptyMessage(mode)}</p>
+      </div>
+    );
   };
 
   return (
@@ -242,30 +359,13 @@ export default function ServiceSelection({ mode, categoryId, service, onSelect, 
             onClick={onBack}
             className="mb-8 text-accent hover:text-accent/80 transition-colors flex items-center"
           >
-            <svg
-              className="w-5 h-5 mr-2"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
-
             Back to {mode === 'service' ? 'Categories' : 'Services'}
           </button>
         )}
-        <h2 className="text-2xl font-bold mt-2">
-          {mode === 'category'
-            ? 'Select a Service Category'
-            : mode === 'service'
-              ? `Select a Service from ${selectedCategoryName}`
-              : `Select a ${selectedServiceName} Variation`}
-        </h2>
+        <h2 className="text-2xl font-bold mt-2">{title}</h2>
         {mode === 'category' && onSelectService && (
           <div className="mt-4">
             <label htmlFor="service-search" className="sr-only">Search all services</label>
@@ -273,7 +373,7 @@ export default function ServiceSelection({ mode, categoryId, service, onSelect, 
               id="service-search"
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(event) => setQuery(event.target.value)}
               placeholder="Search all services (e.g. facial, lash lift, laser)"
               className="w-full px-4 py-3 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-accent"
             />
@@ -281,155 +381,7 @@ export default function ServiceSelection({ mode, categoryId, service, onSelect, 
         )}
       </div>
 
-      {loading ? (
-        <div className="flex justify-center items-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-        </div>
-      ) : error ? (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative mb-4">
-          <strong className="font-bold">Error:</strong>
-          <span className="block sm:inline"> {error}</span>
-          <button
-            className="mt-2 bg-red-500 hover:bg-red-700 text-white font-bold py-2 px-4 rounded"
-            onClick={() => mode === 'category' ? fetchCategories() : categoryId && fetchServicesForCategory(categoryId)}
-          >
-            Try Again
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-6">
-          {mode === 'category' && trimmedQuery.length >= 2 ? (
-            searchLoading || !allServices ? (
-              <p className="text-center text-gray-600 py-8">Searching services...</p>
-            ) : searchResults.length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-gray-600 mb-3">No services match &ldquo;{query.trim()}&rdquo;.</p>
-                <button onClick={() => setQuery('')} className="text-accent underline">Browse all categories</button>
-              </div>
-            ) : (
-              searchResults.map(({ service: item, categoryId: itemCategoryId, categoryName }) => (
-                <div
-                  key={`${itemCategoryId}-${item.id}`}
-                  className="bg-white rounded-lg shadow-md overflow-hidden cursor-pointer transform transition-transform duration-200 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  {...cardProps(() => onSelectService?.(selectionFor(item), itemCategoryId))}
-                >
-                  <div className="p-4">
-                    <p className="text-xs uppercase tracking-wide text-gray-500 mb-1">{categoryName}</p>
-                    <h3 className="text-xl font-semibold mb-2">{item.name}</h3>
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="text-accent font-bold">
-                        ${((item.price || 0) / 100).toFixed(2)}
-                        {item.variations && item.variations.length > 1 && '+'}
-                      </span>
-                      <span className="text-gray-500">{formatDuration(item.duration)}</span>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )
-          ) : mode === 'category' && categories.length > 0 ? (
-            categories.map((category) => (
-              <div
-                key={category.id}
-                className="bg-white rounded-lg shadow-md overflow-hidden cursor-pointer transform transition-transform duration-200 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                {...cardProps(() => onSelect(category))}
-              >
-                <div className="p-4">
-                  <h3 className="text-xl font-semibold mb-2">{category.name}</h3>
-                  {category.description && (
-                    <p className="text-gray-600">{category.description}</p>
-                  )}
-                </div>
-              </div>
-            ))
-          ) : mode === 'service' && services.length > 0 ? (
-            services.map((service) => (
-              <div
-                key={service.id}
-                className="bg-white rounded-lg shadow-md overflow-hidden cursor-pointer flex flex-col justify-between transform transition-transform duration-200 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                {...cardProps(() => onSelect(selectionFor(service)))}
-              >
-                <div className="">
-                  <div className="p-4">
-                    <h3 className="text-xl font-semibold mb-2">{service.name}</h3>
-                    {service.description && (
-                      <p className="text-gray-600 mb-2">{service.description}</p>
-                    )}
-                    {service.variations && service.variations.length > 1 && (
-                      <p className="text-sm text-accent font-medium">
-                        {service.variations.length} variations available
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="p-4">
-                  <div className="flex justify-between items-center mt-2">
-                    <span className="text-accent font-bold">
-                      ${((service.price || 0) / 100).toFixed(2)}
-                      {service.variations && service.variations.length > 1 && '+'}
-                    </span>
-                    <span className="text-gray-500">
-                      {formatDuration(service.duration)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))
-          ) : mode === 'variation' && variations.length > 0 ? (
-            variations.map((variation) => (
-              <div
-                key={variation.id}
-                className="bg-white rounded-lg shadow-md overflow-hidden cursor-pointer flex flex-col justify-between transform transition-transform duration-200 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                {...cardProps(() => onSelect({
-                  type: 'variation',
-                  service,
-                  variation
-                }))}
-              >
-                <div className="p-4">
-                  <h3 className="text-xl font-semibold mb-2">{variation.name}</h3>
-                  <p className="text-gray-600 mb-2">
-                    {service?.description || ''}
-                  </p>
-                </div>
-                <div className="p-4 border-t border-gray-100">
-                  <div className="flex justify-between items-center mt-2">
-                    <span className="text-accent font-bold">
-                      ${((variation.price || 0) / 100).toFixed(2)}
-                    </span>
-                    <span className="text-gray-500">
-                      {formatDuration(variation.duration)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="col-span-3 text-center py-10">
-              <p className="text-xl text-gray-600">
-                {mode === 'category'
-                  ? 'No service categories found. Please check back later.'
-                  : mode === 'service'
-                    ? 'No services found in this category. Please select a different category.'
-                    : 'No variations found for this service. Please select a different service.'}
-              </p>
-              {/* <pre className="mt-4 text-left bg-gray-100 p-4 rounded overflow-auto max-w-lg mx-auto text-xs">
-                Debug Info:
-                {JSON.stringify({
-                  mode,
-                  categoryId,
-                  service: service?.id,
-                  categoriesCount: categories.length,
-                  servicesCount: services.length,
-                  variationsCount: variations.length,
-                  loading,
-                  error
-                }, null, 2)}
-              </pre> */}
-            </div>
-          )}
-        </div>
-      )}
+      <div className="grid grid-cols-1 gap-6">{content()}</div>
     </div>
   );
 }

@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
-import { BookingCache } from '@/lib/cache/bookingCache';
 import { ANY_STAFF_ID } from '@/lib/config/booking';
 
 interface Staff {
@@ -33,29 +32,27 @@ export default function StaffSelection({ variationId, onSelect, onAutoSelect, on
       setLoading(true);
       setError('');
       try {
-        // Use the BookingCache to get staff (either from cache or fresh)
-        const staffMembers = await BookingCache.getStaffForService(variationId, async () => {
-          const response = await fetch(`/api/booking/staff?serviceId=${variationId}`);
-          if (!response.ok) throw new Error('Failed to fetch staff');
-          return await response.json();
-        });
+        const response = await fetch(`/api/booking/staff?serviceId=${variationId}`);
+        if (!response.ok) throw new Error('Failed to fetch staff');
+        const staffMembers = await response.json() as Staff[];
         
         setStaff(staffMembers);
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch staff');
       } finally {
         setLoading(false);
       }
     };
 
-    fetchStaff();
+    void fetchStaff();
   }, [variationId, reloadKey]);
 
   // Nothing to choose when only one provider offers this service
   useEffect(() => {
-    if (!loading && staff.length === 1 && onAutoSelect && !autoSelected.current) {
+    const onlyStaff = staff.length === 1 ? staff[0] : undefined;
+    if (!loading && onlyStaff && onAutoSelect && !autoSelected.current) {
       autoSelected.current = true;
-      onAutoSelect(staff[0]);
+      onAutoSelect(onlyStaff);
     }
   }, [loading, staff, onAutoSelect]);
 
@@ -124,12 +121,12 @@ export default function StaffSelection({ variationId, onSelect, onAutoSelect, on
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-8 text-center">
           <h3 className="text-xl font-medium mb-3 text-amber-800">No Providers Available</h3>
           <p className="text-amber-700 mb-4">
-            We don't have any providers available for this service at the moment.
+            We don&apos;t have any providers available for this service at the moment.
             Please select a different service or contact us to inquire about availability.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4 mt-4">
             <button
-              onClick={onBackToStart || onBack}
+              onClick={onBackToStart ?? onBack}
               className="px-6 py-2 bg-accent text-white rounded-md hover:bg-accent/90 transition-colors"
             >
               Choose Another Service

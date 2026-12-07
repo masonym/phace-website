@@ -4,28 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { formatClinicTime } from '@/lib/utils/clinicTime';
 import { showToast } from '@/components/ui/Toast';
-import { BookingData } from '@/app/book/page';
-
-interface ServiceVariation {
-  id: string;
-  name: string;
-  price: number;
-  duration: number;
-  isActive: boolean;
-}
-
-interface Service {
-  id: string;
-  name: string;
-  description?: string;
-  duration: number;
-  price: number;
-  imageUrl?: string;
-  categoryId: string;
-  isActive: boolean;
-  variationId: string;
-  variations?: ServiceVariation[];
-}
+import type { BookingData } from '@/app/book/page';
 
 interface Props {
   bookingData: BookingData;

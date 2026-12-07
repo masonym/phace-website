@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCartContext } from '@/components/providers/CartProvider';
 import { showToast } from '@/components/ui/Toast';
-import { Square } from 'square';
+import type { Square } from 'square';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import parse from 'html-react-parser';

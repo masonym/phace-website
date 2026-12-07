@@ -4,11 +4,13 @@ import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-
 import { S3Client } from '@aws-sdk/client-s3';
 
 // AWS Region
-const REGION = "us-west-2"; // Change this to your preferred region
+const REGION = process.env.AWS_REGION ?? "us-west-2";
 
 // Initialize DynamoDB
 const ddbClient = new DynamoDBClient({ region: REGION });
-export const dynamoDb = DynamoDBDocumentClient.from(ddbClient);
+export const dynamoDb = DynamoDBDocumentClient.from(ddbClient, {
+    marshallOptions: { removeUndefinedValues: true },
+});
 
 // Initialize Cognito
 export const cognitoClient = new CognitoIdentityProviderClient({ region: REGION });

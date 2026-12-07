@@ -1,14 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import type { ServiceAddon } from '@/lib/services/squareBookingService';
 
-interface Addon {
-  id: string;
-  name: string;
-  description: string;
-  duration: number;
-  price: number;
-}
+type Addon = ServiceAddon;
 
 interface Props {
   /** Add-ons for this service, already loaded when the provider was picked */

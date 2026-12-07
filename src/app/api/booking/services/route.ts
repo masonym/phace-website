@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
+import { getServiceCategories, getServicesByCategory } from "@/lib/services/squareBookingService";
 
 export async function GET(request: Request) {
     try {
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
         // If categoryId is provided, only return services for that category
         if (categoryId) {
             console.log("Fetching services for category:", categoryId);
-            const services = await SquareBookingService.getServicesByCategory(categoryId);
+            const services = await getServicesByCategory(categoryId);
             console.log("Services returned:", services.length);
 
             // Filter out inactive services unless explicitly requested
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
 
         // Otherwise, get all categories but don't load services yet
         console.log("Fetching all categories");
-        const categories = await SquareBookingService.getServiceCategories();
+        const categories = await getServiceCategories();
         categories.sort((a, b) => a.name.localeCompare(b.name)); // Sort categories by name
         console.log("Categories returned:", categories.length);
 

@@ -18,8 +18,10 @@ export const showToast = (options: ToastOptions) => {
     case 'error':
       toast.error(message, { duration });
       break;
-    default:
+    case 'info':
+    case 'warning':
       toast(message, { duration });
+      break;
   }
 };
 

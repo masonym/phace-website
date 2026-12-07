@@ -1,21 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { NextRequest} from 'next/server';
+import { NextResponse } from 'next/server';
 import {
-    DynamoDBDocumentClient,
     PutCommand,
     QueryCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { requireAdmin } from '@/lib/auth/requireAdmin';
 import { v4 as uuidv4 } from 'uuid';
 
-const dynamoClient = new DynamoDBClient({
-    region: process.env.AWS_REGION || 'us-west-2',
-    credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
-    },
-});
-const docClient = DynamoDBDocumentClient.from(dynamoClient);
+import { dynamoDb as docClient } from '@/lib/aws-config';
 
 // POST /api/booking/consent-forms/responses — public, no auth required
 export async function POST(request: NextRequest) {

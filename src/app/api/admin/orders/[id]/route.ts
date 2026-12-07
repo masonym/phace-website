@@ -6,7 +6,15 @@ import { EmailService } from '@/lib/services/emailService';
 // The Square SDK uses fetch, which Next caches by default; orders must always be current
 export const fetchCache = 'force-no-store';
 
-const ACTIONS: OrderAction[] = ['ready', 'complete', 'ship'];
+const ACTIONS: readonly OrderAction[] = ['ready', 'complete', 'ship'];
+const EMAIL_STATUSES: Partial<Record<OrderAction, 'ready' | 'shipped'>> = {
+    ready: 'ready',
+    ship: 'shipped',
+};
+
+function isOrderAction(value: unknown): value is OrderAction {
+    return typeof value === 'string' && ACTIONS.includes(value as OrderAction);
+}
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
     const denied = await requireAdmin(request);
@@ -25,10 +33,17 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const denied = await requireAdmin(request);
     if (denied) return denied;
 
-    const { action, trackingNumber, carrier, notifyCustomer = true } = await request.json().catch(() => ({}));
-    if (!ACTIONS.includes(action)) {
+    const body = await request.json().catch(() => ({})) as {
+        action?: unknown;
+        trackingNumber?: string;
+        carrier?: string;
+        notifyCustomer?: boolean;
+    };
+    if (!isOrderAction(body.action)) {
         return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     }
+    const { action } = body;
+    const { trackingNumber, carrier, notifyCustomer = true } = body;
 
     let order;
     try {
@@ -41,7 +56,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
     // Tell the customer when there's something for them to do or watch for
     let emailSent = false;
-    const emailStatus = action === 'ready' ? 'ready' : action === 'ship' ? 'shipped' : null;
+    const emailStatus = EMAIL_STATUSES[action] ?? null;
     if (notifyCustomer && emailStatus && order.customer.email) {
         try {
             await EmailService.sendOrderStatusUpdate({

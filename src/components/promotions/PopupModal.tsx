@@ -32,8 +32,9 @@ export default function PopupModal({ popup, onClose }: PopupModalProps) {
             );
             if (!focusableElements || focusableElements.length === 0) return;
 
-            const firstElement = focusableElements[0];
-            const lastElement = focusableElements[focusableElements.length - 1];
+            const firstElement = focusableElements.item(0);
+            const lastElement = focusableElements.item(focusableElements.length - 1);
+            if (!firstElement || !lastElement) return;
 
             if (e.shiftKey && document.activeElement === firstElement) {
                 lastElement.focus();

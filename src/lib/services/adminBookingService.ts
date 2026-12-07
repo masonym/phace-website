@@ -1,12 +1,9 @@
-import { SquareClient, SquareEnvironment, Square } from 'square';
+import type { Square } from 'square';
+import { squareClient } from '@/lib/services/squareClient';
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === 'production'
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
+
+
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Square only allows a 31-day range per bookings.list call

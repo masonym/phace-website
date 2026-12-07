@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
+import { getAllAddons, getServiceById } from "@/lib/services/squareBookingService";
 import { getAllowedAddonIds } from "@/lib/config/addonConfig";
 
 export async function GET(request: Request) {
@@ -8,7 +8,7 @@ export async function GET(request: Request) {
         const serviceId = searchParams.get('serviceId');
         
         // Get all addons first
-        const allAddons = await SquareBookingService.getAllAddons();
+        const allAddons = await getAllAddons();
         
         // If no serviceId is provided, return all addons
         if (!serviceId) {
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
         }
         
         // Get service to check its category
-        const service = await SquareBookingService.getServiceById(serviceId);
+        const service = await getServiceById(serviceId);
         if (!service) {
             return NextResponse.json(
                 { error: 'Service not found' },

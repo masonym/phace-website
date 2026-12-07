@@ -2,7 +2,7 @@
 
 
 import { useState, useEffect } from 'react';
-import { Square } from 'square'
+import type { Square } from 'square'
 
 export function useProducts() {
     const [products, setProducts] = useState<Square.CatalogObject[]>([]);

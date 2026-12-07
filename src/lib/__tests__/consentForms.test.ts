@@ -21,13 +21,14 @@ const raw = {
 describe('normalizeConsentForm', () => {
   it('keeps dropdown and yes-no questions and drops unknown types instead of throwing', () => {
     const form = normalizeConsentForm(raw)
-    expect(form.sections[0].questions.map(q => q.type)).toEqual(['markdown', 'text', 'dropdown', 'yes-no', 'checkbox'])
+    expect(form.sections[0]?.questions.map(q => q.type)).toEqual(['markdown', 'text', 'dropdown', 'yes-no', 'checkbox'])
     expect(form.version).toBe(1)
   })
 
   it('reads old placeholder-in-content text questions', () => {
-    const text = normalizeConsentForm(raw).sections[0].questions[1]
-    expect(text.type === 'text' && text.placeholder).toBe('e.g. Sam')
+    const text = normalizeConsentForm(raw).sections[0]?.questions[1]
+    if (text?.type !== 'text') throw new Error('Expected text question')
+    expect(text.placeholder).toBe('e.g. Sam')
   })
 })
 
@@ -71,6 +72,6 @@ describe('formatConsentAnswers', () => {
       ['Taking medication?', 'Yes'],
       ['Areas', 'Face, Neck'],
     ])
-    expect(answers[0].timestamp).toBe('t')
+    expect(answers[0]?.timestamp).toBe('t')
   })
 })

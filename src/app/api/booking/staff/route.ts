@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SquareBookingService } from "@/lib/services/squareBookingService";
+import { getStaffMembers } from "@/lib/services/squareBookingService";
 
 export async function GET(request: Request) {
   try {
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     }
 
     // Get all staff members from Square
-    const staffMembers = await SquareBookingService.getStaffMembers(serviceId);
+    const staffMembers = await getStaffMembers(serviceId);
 
     // Filter staff by service if serviceId is provided
     let filteredStaff = staffMembers;

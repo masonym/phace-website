@@ -60,104 +60,24 @@ describe('/api/calculate-order', () => {
     })
   })
 
-  describe('Price Validation', () => {
-    it('should reject items without basePrice or price', async () => {
-      const requestBody = {
-        currency: 'CAD',
-        items: [
-          {
-            variationId: 'test-variation-id',
-            quantity: 1,
-            // Missing basePrice and price
-          }
-        ],
-        locationId: 'test-location-id'
-      }
-
-      const request = new NextRequest('http://localhost:3000/api/calculate-order', {
-        method: 'POST',
-        body: JSON.stringify(requestBody),
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      })
-
-      const response = await POST(request)
-      const data = await response.json()
-
-      expect(response.status).toBe(400)
-      expect(data.error).toContain('missing valid price data')
-    })
-
-    it('should reject items with zero or negative prices', async () => {
-      const requestBody = {
-        currency: 'CAD',
-        items: [
-          {
-            variationId: 'test-variation-id',
-            quantity: 1,
-            basePrice: 0,
-            price: 0
-          }
-        ],
-        locationId: 'test-location-id'
-      }
-
-      const request = new NextRequest('http://localhost:3000/api/calculate-order', {
-        method: 'POST',
-        body: JSON.stringify(requestBody),
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      })
-
-      const response = await POST(request)
-      const data = await response.json()
-
-      expect(response.status).toBe(400)
-      expect(data.error).toContain('missing valid price data')
-    })
-
-    it('should accept items with valid prices', async () => {
-      // Mock successful Square response
+  describe('Catalog pricing', () => {
+    it('accepts items without browser price fields', async () => {
       const mockSquareClient = require('square').__mockClient
       mockSquareClient.orders.calculate.mockResolvedValue({
-        order: {
-          lineItems: [
-            {
-              catalogObjectId: 'test-variation-id',
-              quantity: '1',
-              basePriceMoney: { amount: '2000', currency: 'CAD' },
-              grossSalesMoney: { amount: '2000', currency: 'CAD' }
-            }
-          ],
-          totalMoney: { amount: '2000', currency: 'CAD' }
-        }
+        order: { lineItems: [], totalMoney: { amount: '2000', currency: 'CAD' } }
       })
-
-      const requestBody = {
-        currency: 'CAD',
-        items: [
-          {
-            variationId: 'test-variation-id',
-            quantity: 1,
-            basePrice: 20,
-            price: 20
-          }
-        ],
-        locationId: 'test-location-id'
-      }
 
       const request = new NextRequest('http://localhost:3000/api/calculate-order', {
         method: 'POST',
-        body: JSON.stringify(requestBody),
-        headers: {
-          'Content-Type': 'application/json'
-        }
+        body: JSON.stringify({
+          currency: 'CAD',
+          items: [{ variationId: 'test-variation-id', quantity: 1 }],
+          locationId: 'test-location-id'
+        }),
+        headers: { 'Content-Type': 'application/json' }
       })
 
       const response = await POST(request)
-
       expect(response.status).toBe(200)
     })
   })

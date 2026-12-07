@@ -39,7 +39,8 @@ export default function ServicesPage() {
     }, [catalog, bookableCategories]);
 
     useEffect(() => {
-        if (!selectedCategory && bookableCategories.length > 0) setSelectedCategory(bookableCategories[0].id);
+        const firstCategory = bookableCategories[0];
+        if (!selectedCategory && firstCategory) setSelectedCategory(firstCategory.id);
     }, [bookableCategories, selectedCategory]);
 
     const visibleServices = useMemo(() => {
@@ -50,11 +51,9 @@ export default function ServicesPage() {
         return catalog.services.filter(s => selectedCategory && s.categoryIds.includes(selectedCategory));
     }, [catalog, search, selectedCategory, notOnline]);
 
-    const heading = search.trim()
-        ? `Results for "${search.trim()}"`
-        : selectedCategory === NOT_ONLINE_ID
-            ? 'Not in online booking'
-            : bookableCategories.find(c => c.id === selectedCategory)?.name ?? 'Services';
+    let heading = bookableCategories.find(c => c.id === selectedCategory)?.name ?? 'Services';
+    if (search.trim()) heading = `Results for "${search.trim()}"`;
+    else if (selectedCategory === NOT_ONLINE_ID) heading = 'Not in online booking';
 
     return (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -153,13 +152,14 @@ function CategoryButton({ label, count, active, onClick, muted }: {
     onClick: () => void;
     muted?: boolean;
 }) {
+    let buttonClass = 'text-gray-700 hover:bg-gray-100';
+    if (active) buttonClass = 'bg-accent text-white';
+    else if (muted) buttonClass = 'text-gray-500 hover:bg-gray-100';
+
     return (
         <button
             onClick={onClick}
-            className={`w-full flex justify-between items-center px-3 py-2 rounded-md text-sm text-left ${active
-                ? 'bg-accent text-white'
-                : muted ? 'text-gray-500 hover:bg-gray-100' : 'text-gray-700 hover:bg-gray-100'
-                }`}
+            className={`w-full flex justify-between items-center px-3 py-2 rounded-md text-sm text-left ${buttonClass}`}
         >
             <span>{label}</span>
             <span className={active ? 'text-white/80' : 'text-gray-400'}>{count}</span>
@@ -189,6 +189,9 @@ function ServiceCard({ service, catalog, consentForms }: {
         .map(id => catalog.addons.find(a => a.id === id)?.name)
         .filter(Boolean);
     const offersAllAddons = catalog.addons.length > 0 && service.addonIds.length === catalog.addons.length;
+    let addonsLabel = addonNames.join(', ');
+    if (addonNames.length === 0) addonsLabel = 'None';
+    else if (offersAllAddons) addonsLabel = `All add-ons (${addonNames.length})`;
 
     return (
         <article className="bg-white rounded-lg shadow-sm border p-5">
@@ -231,7 +234,7 @@ function ServiceCard({ service, catalog, consentForms }: {
                 <div>
                     <dt className="text-xs text-gray-500 uppercase tracking-wider mb-1">Add-ons offered</dt>
                     <dd className="text-gray-700">
-                        {addonNames.length === 0 ? 'None' : offersAllAddons ? `All add-ons (${addonNames.length})` : addonNames.join(', ')}
+                        {addonsLabel}
                     </dd>
                 </div>
                 <div>

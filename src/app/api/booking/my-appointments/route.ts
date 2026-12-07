@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
-import { SquareClient, SquareEnvironment } from 'square';
-import { SquareBookingService } from '@/lib/services/squareBookingService';
+import { squareClient } from '@/lib/services/squareClient';
+
+import { getAppointmentById, getLocationId } from '@/lib/services/squareBookingService';
+
+const client = squareClient;
 
 const verifier = CognitoJwtVerifier.create({
     userPoolId: process.env.NEXT_PUBLIC_COGNITO_USER_POOL_ID!,
@@ -9,13 +12,6 @@ const verifier = CognitoJwtVerifier.create({
     clientId: process.env.NEXT_PUBLIC_COGNITO_CLIENT_ID!,
 });
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === 'production'
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Square only allows a 31-day range per bookings.list call
@@ -28,7 +24,8 @@ function getToken(request: Request): string | null {
     const authHeader = request.headers.get('authorization');
     if (authHeader?.startsWith('Bearer ')) return authHeader.slice('Bearer '.length).trim() || null;
     const match = (request.headers.get('cookie') ?? '').match(/(?:^|;\s*)idToken=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : null;
+    const token = match?.[1];
+    return token ? decodeURIComponent(token) : null;
 }
 
 /**
@@ -58,7 +55,7 @@ export async function GET(request: Request) {
         const customerIds = (customers.customers ?? []).map(c => c.id).filter(Boolean) as string[];
         if (customerIds.length === 0) return NextResponse.json([]);
 
-        const locationId = await SquareBookingService.getLocationId();
+        const locationId = await getLocationId();
         const now = Date.now();
         const bookingIds = new Set<string>();
 
@@ -80,7 +77,7 @@ export async function GET(request: Request) {
         }
 
         const details = await Promise.all(
-            Array.from(bookingIds).slice(0, MAX_APPOINTMENTS).map(id => SquareBookingService.getAppointmentById(id))
+            Array.from(bookingIds).slice(0, MAX_APPOINTMENTS).map(id => getAppointmentById(id))
         );
 
         const appointments = details

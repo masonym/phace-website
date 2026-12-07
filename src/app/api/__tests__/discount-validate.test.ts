@@ -32,7 +32,10 @@ function makeRequest(code: string, variationIds: string[]) {
       code,
       // A browser-sent subtotal must not matter
       orderAmount: 9999,
-      cartItems: variationIds.map((id) => ({ selectedVariation: { id }, quantity: 1, price: 1 })),
+      cartItems: variationIds.map((id) => ({
+        productId: `product-${id}`, variationId: id, name: id, variationName: null,
+        categoryIds: [], quantity: 1, price: 1,
+      })),
     }),
     headers: { 'Content-Type': 'application/json' },
   })

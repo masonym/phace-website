@@ -11,11 +11,8 @@ import ClientForm from '@/components/booking/ClientForm';
 import ConsentForms from '@/components/booking/ConsentForms';
 import BookingSummary from '@/components/booking/BookingSummary';
 import { showToast } from '@/components/ui/Toast';
-import { BookingCacheProvider } from '@/lib/cache/BookingCacheContext';
-import CacheControls from '@/components/booking/CacheControls';
-import { BookingPreloader } from '@/lib/preload/BookingPreloader';
 import { ANY_STAFF_ID, isBookableCategory } from '@/lib/config/booking';
-import { BookingCache } from '@/lib/cache/bookingCache';
+import type { Service, ServiceVariation, ServiceAddon, ConsentFormResponse } from '@/lib/services/squareBookingService';
 
 type BookingStep =
   | 'category'
@@ -33,35 +30,7 @@ const ALL_STEPS: BookingStep[] = ['category', 'service', 'variation', 'staff', '
 // Progress is kept for the browser tab so a refresh or a trip to the policy page doesn't lose it
 const STORAGE_KEY = 'phace-booking-progress';
 
-interface Addon {
-  id: string;
-  name: string;
-  description: string;
-  duration: number;
-  price: number;
-}
-
-interface ServiceVariation {
-  id: string;
-  name: string;
-  price: number;
-  duration: number;
-  isActive: boolean;
-}
-
-interface Service {
-  id: string;
-  categoryId: string;
-  name: string;
-  description?: string;
-  price: number;
-  duration: number;
-  imageUrl?: string;
-  isActive: boolean;
-  updatedAt?: string;
-  variationId: string;
-  variations?: ServiceVariation[];
-}
+type Addon = ServiceAddon;
 
 export interface BookingData {
   categoryId?: string;
@@ -79,7 +48,7 @@ export interface BookingData {
   clientEmail?: string;
   clientPhone?: string;
   notes?: string;
-  consentForms?: Record<string, any>;
+  consentForms?: { consentFormResponses: ConsentFormResponse[] };
   createAccount?: boolean;
   service?: Service;
   variation?: ServiceVariation;
@@ -100,11 +69,9 @@ const words = (value: string) => value.toLowerCase().split(/[^a-z0-9]+/).filter(
  */
 async function findCategoryByKeyword(keyword: string): Promise<string | null> {
   try {
-    const categories: { id: string; name: string; isActive?: boolean }[] = await BookingCache.getCategories(async () => {
-      const response = await fetch('/api/booking/services');
-      if (!response.ok) throw new Error('Failed to fetch categories');
-      return await response.json();
-    });
+    const response = await fetch('/api/booking/services');
+    if (!response.ok) throw new Error('Failed to fetch categories');
+    const categories: { id: string; name: string; isActive?: boolean }[] = await response.json();
     const wanted = words(keyword);
     if (wanted.length === 0) return null;
     const bookable = categories.filter(isBookableCategory);
@@ -150,7 +117,7 @@ function furthestValidStep(requested: BookingStep, data: BookingData, hasAddons:
   return valid;
 }
 
-function BookingPageContent() {
+export default function BookingPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [bookingData, setBookingData] = useState<BookingData>({});
@@ -276,6 +243,12 @@ function BookingPageContent() {
     if (next) goToStep(next, data, options);
   };
 
+  const fetchAddons = async (serviceId: string): Promise<Addon[]> => {
+    const response = await fetch(`/api/booking/addons?serviceId=${serviceId}`);
+    if (!response.ok) throw new Error('Failed to fetch add-ons');
+    return response.json();
+  };
+
   // Each selection clears the choices that depended on the earlier one
   const selectCategory = (categoryId: string) => {
     const data: BookingData = { categoryId };
@@ -302,11 +275,9 @@ function BookingPageContent() {
     setHasLoadedAddons(false);
 
     if (variation) {
-      BookingPreloader.preloadStaffForService(variation.id);
       goToStep('staff', data);
     } else {
-      service.variations?.forEach(v => BookingPreloader.preloadStaffForService(v.id));
-      goToStep('variation', data);
+            goToStep('variation', data);
     }
   };
 
@@ -321,7 +292,6 @@ function BookingPageContent() {
       variation,
     };
     setBookingData(data);
-    BookingPreloader.preloadStaffForService(variation.id);
     goToStep('staff', data);
   };
 
@@ -338,7 +308,7 @@ function BookingPageContent() {
     let addonsArray: Addon[] = [];
     if (data.serviceId) {
       try {
-        const result = await BookingPreloader.preloadAddonsForService(data.serviceId);
+        const result = await fetchAddons(data.serviceId);
         addonsArray = Array.isArray(result) ? result : [];
       } catch (err) {
         console.error('Error fetching addons:', err);
@@ -351,32 +321,15 @@ function BookingPageContent() {
       goToStep('addons', data, options);
     } else {
       if (data.serviceId) {
-        const today = new Date().toISOString().split('T')[0];
-        BookingPreloader.preloadAvailability(data.serviceId, staff.id, today, data.variationId);
+        const today = new Date().toISOString().slice(0, 10);
       }
       goToStep('datetime', data, options);
     }
   };
 
-  // Scroll to top when step changes and trigger pre-loading for next steps
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    if (currentStep === 'category') {
-      BookingPreloader.preloadCategories();
-    } else if (currentStep === 'staff' && bookingData.serviceId) {
-      // Pre-load addons for this service while selecting staff
-      BookingPreloader.preloadAddonsForService(bookingData.serviceId);
-    } else if (currentStep === 'addons' && bookingData.serviceId && bookingData.staffId) {
-      // Pre-load availability for today and tomorrow while selecting addons
-      const formatDate = (date: Date) => date.toISOString().split('T')[0];
-      const today = new Date();
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      BookingPreloader.preloadAvailability(bookingData.serviceId, bookingData.staffId, formatDate(today), bookingData.variationId);
-      BookingPreloader.preloadAvailability(bookingData.serviceId, bookingData.staffId, formatDate(tomorrow), bookingData.variationId);
-    }
-  }, [currentStep, bookingData.serviceId, bookingData.staffId, bookingData.variationId]);
+  }, [currentStep]);
 
   // What the add-ons step totals against: the chosen variation, or the service itself
   const bookedItem = bookingData.variation ?? bookingData.service;
@@ -391,8 +344,6 @@ function BookingPageContent() {
 
   return (
     <>
-      {/* Cache Controls for admin users */}
-      <CacheControls />
     <main className="min-h-screen bg-[#FFFBF0] pt-24">
       {/* Progress Bar */}
       <div className="max-w-4xl mx-auto px-4 mb-8">
@@ -430,7 +381,9 @@ function BookingPageContent() {
             {currentStep === 'category' && (
               <ServiceSelection
                 mode="category"
-                onSelect={(category) => selectCategory(category.id)}
+                onSelect={(selection) => {
+                  if (selection.type === 'category') selectCategory(selection.category.id);
+                }}
                 onSelectService={(selection, categoryId) => {
                   // Picked from search: skip straight past the category and service steps
                   if (selection.type === 'variation') {
@@ -445,18 +398,6 @@ function BookingPageContent() {
               <ServiceSelection
                 mode="service"
                 categoryId={bookingData.categoryId}
-                preloadStaffForServices={(services: Service[]) => {
-                  // Pre-load staff for the first few services (likely to be selected)
-                  services.slice(0, 3).forEach((service: Service) => {
-                    if (service.variations && service.variations.length > 0) {
-                      service.variations.forEach((variation: ServiceVariation) => {
-                        BookingPreloader.preloadStaffForService(variation.id);
-                      });
-                    } else {
-                      BookingPreloader.preloadStaffForService(service.variationId || service.id);
-                    }
-                  });
-                }}
                 onSelect={(selection) => {
                   if (selection.type === 'service') {
                     // Multiple variations: choose one on the next step
@@ -473,7 +414,9 @@ function BookingPageContent() {
               <ServiceSelection
                 mode="variation"
                 service={bookingData.service}
-                onSelect={(selection) => selectVariation(selection.variation)}
+                onSelect={(selection) => {
+                  if (selection.type === 'variation') selectVariation(selection.variation);
+                }}
                 onBack={goToPreviousStep}
               />
             )}
@@ -589,7 +532,6 @@ function BookingPageContent() {
             {currentStep === 'consent' && (
               <ConsentForms
                 serviceId={bookingData.serviceId!}
-                categoryId={bookingData.categoryId}
                 onSubmit={(consentData) => {
                   const data = { ...bookingData, consentForms: consentData };
                   setBookingData(data);
@@ -654,14 +596,5 @@ function BookingPageContent() {
       </div>
     </main>
     </>
-  );
-}
-
-// Main export that wraps everything with the BookingCacheProvider
-export default function BookingPage() {
-  return (
-    <BookingCacheProvider>
-      <BookingPageContent />
-    </BookingCacheProvider>
   );
 }

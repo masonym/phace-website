@@ -1,13 +1,10 @@
-import { SquareClient, SquareEnvironment, Square } from 'square';
+import type { Square } from 'square';
+import { squareClient } from '@/lib/services/squareClient';
+
 import { randomUUID } from 'crypto';
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === 'production'
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
+
 
 export type OrderView = 'open' | 'completed' | 'cancelled';
 export type FulfillmentType = 'PICKUP' | 'SHIPMENT';

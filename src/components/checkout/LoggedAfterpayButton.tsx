@@ -2,12 +2,13 @@
 
 import { useContext, useEffect, useRef } from 'react';
 import { AfterpayContext, AfterpayProvider } from 'react-square-web-payments-sdk';
+import type * as SquareWeb from '@square/web-sdk';
 
 /** The parts of Square's tokenize result we use */
 export interface AfterpayTokenResult {
-    status: string;
+    status: SquareWeb.TokenStatus | 'Exception';
     token?: string;
-    errors?: { type?: string; field?: string; message?: string }[];
+    errors?: Array<Partial<SquareWeb.TokenError>>;
 }
 
 interface Props {
@@ -51,8 +52,8 @@ function AfterpayButtonInner({ onToken, onFailure }: Props) {
             } else {
                 onFailure(result);
             }
-        } catch (err: any) {
-            onFailure({ status: 'Exception', errors: [{ message: String(err?.message ?? err) }] });
+        } catch (err) {
+            onFailure({ status: 'Exception', errors: [{ message: err instanceof Error ? err.message : String(err) }] });
         } finally {
             busy.current = false;
         }

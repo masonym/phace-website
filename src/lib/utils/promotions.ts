@@ -1,4 +1,4 @@
-import { CartItem } from '@/types/product';
+import type { CartItem } from '@/types/product';
 
 /**
  * Calculates the "Buy 2 Get 1 Free" discount for qualifying cart items.
@@ -19,18 +19,8 @@ export function calculateB2G1Discount(cart: CartItem[], categoryId: string): num
     const qualifyingPrices: number[] = [];
 
     for (const item of cart) {
-        const categories: { id?: string }[] = item.product.itemData?.categories ?? [];
-        const legacyCategoryId: string | undefined = (item.product.itemData as any)?.categoryId;
-
-        const qualifies =
-            legacyCategoryId === categoryId ||
-            categories.some((c) => c.id === categoryId);
-
-        if (qualifies) {
-            const unitPrice = item.price ?? item.basePrice ?? 0;
-            for (let i = 0; i < item.quantity; i++) {
-                qualifyingPrices.push(unitPrice);
-            }
+        if (item.categoryIds.includes(categoryId)) {
+            for (let i = 0; i < item.quantity; i++) qualifyingPrices.push(item.price);
         }
     }
 
@@ -49,10 +39,9 @@ export function calculateB2G1DiscountFromPrices(unitPrices: number[]): number {
     qualifyingPrices.sort((a, b) => b - a);
 
     // every 3rd unit starting at index 2 is free (the cheapest of each trio)
-    let discount = 0;
-    for (let i = 2; i < qualifyingPrices.length; i += 3) {
-        discount += qualifyingPrices[i];
-    }
+    const discount = qualifyingPrices
+        .filter((_, index) => (index + 1) % 3 === 0)
+        .reduce((sum, price) => sum + price, 0);
 
     return Math.round(discount * 100) / 100;
 }
@@ -67,16 +56,7 @@ export function countB2G1FreeItems(cart: CartItem[], categoryId: string): number
     let qualifyingCount = 0;
 
     for (const item of cart) {
-        const categories: { id?: string }[] = item.product.itemData?.categories ?? [];
-        const legacyCategoryId: string | undefined = (item.product.itemData as any)?.categoryId;
-
-        const qualifies =
-            legacyCategoryId === categoryId ||
-            categories.some((c) => c.id === categoryId);
-
-        if (qualifies) {
-            qualifyingCount += item.quantity;
-        }
+        if (item.categoryIds.includes(categoryId)) qualifyingCount += item.quantity;
     }
 
     return Math.floor(qualifyingCount / 3);

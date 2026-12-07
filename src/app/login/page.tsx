@@ -6,14 +6,26 @@ import { useAuth } from '@/hooks/useAuth';
 import { showToast } from '@/components/ui/Toast';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 
+type LoginStep = 'signin' | 'verify' | 'new-password';
+
+const STEP_TITLES: Record<LoginStep, string> = {
+  signin: 'Sign in to your account',
+  verify: 'Verify your account',
+  'new-password': 'Set New Password',
+};
+
+const STEP_INSTRUCTIONS: Record<Exclude<LoginStep, 'signin'>, string> = {
+  verify: 'Please enter the verification code sent to your email',
+  'new-password': 'You must set a new password before you can continue',
+};
+
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [needsVerification, setNeedsVerification] = useState(false);
-  const [needsNewPassword, setNeedsNewPassword] = useState(false);
+  const [step, setStep] = useState<LoginStep>('signin');
   const [tempPasswordSession, setTempPasswordSession] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -32,7 +44,7 @@ export default function Login() {
     } catch (err: any) {
       console.error('Login error:', err);
       if (err.needsConfirmation) {
-        setNeedsVerification(true);
+        setStep('verify');
         showToast({
           title: 'Account Not Verified',
           description: err.message || 'Please enter the verification code sent to your email',
@@ -40,7 +52,7 @@ export default function Login() {
           duration: 10000,
         });
       } else if (err.needsNewPassword) {
-        setNeedsNewPassword(true);
+        setStep('new-password');
         setTempPasswordSession(err.session);
         showToast({
           title: 'New Password Required',
@@ -83,7 +95,7 @@ export default function Login() {
       });
 
       // Reset state and let user try logging in again
-      setNeedsVerification(false);
+      setStep('signin');
       setVerificationCode('');
     } catch (err: any) {
       console.error('Verification error:', err);
@@ -150,19 +162,10 @@ export default function Login() {
       <div className="max-w-md w-full space-y-8">
         <div>
           <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-            {needsVerification 
-              ? 'Verify your account' 
-              : needsNewPassword 
-              ? 'Set New Password' 
-              : 'Sign in to your account'
-            }
+{STEP_TITLES[step]}
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            {needsVerification ? (
-              'Please enter the verification code sent to your email'
-            ) : needsNewPassword ? (
-              'You must set a new password before you can continue'
-            ) : (
+            {step === 'signin' ? (
               <>
                 Or{' '}
                 <button
@@ -172,11 +175,12 @@ export default function Login() {
                   create a new account
                 </button>
               </>
-            )}
+            ) : STEP_INSTRUCTIONS[step]}
           </p>
         </div>
 
-        {needsVerification ? (
+        {(() => {
+          if (step === 'verify') return (
           <form className="mt-8 space-y-6" onSubmit={handleVerification}>
             <div>
               <label htmlFor="verificationCode" className="block text-sm font-medium text-gray-700">
@@ -231,14 +235,15 @@ export default function Login() {
             <div className="text-center">
               <button
                 type="button"
-                onClick={() => setNeedsVerification(false)}
+                onClick={() => setStep('signin')}
                 className="text-sm text-accent hover:text-accent/80"
               >
                 Back to login
               </button>
             </div>
           </form>
-        ) : needsNewPassword ? (
+          );
+          if (step === 'new-password') return (
           <form className="mt-8 space-y-6" onSubmit={handleSetNewPassword}>
             <div>
               <label htmlFor="newPassword" className="block text-sm font-medium text-gray-700">
@@ -337,7 +342,8 @@ export default function Login() {
               </button>
             </div>
           </form>
-        ) : (
+          );
+          return (
           <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700">
@@ -433,7 +439,8 @@ export default function Login() {
               </button>
             </div>
           </form>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { Metadata } from 'next';
+import type { Metadata } from 'next';
 import ProductGrid from '@/components/store/ProductGrid';
 import Link from 'next/link';
 

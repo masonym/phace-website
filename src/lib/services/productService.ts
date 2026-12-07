@@ -1,14 +1,10 @@
-import { Square } from "square";
-import { SquareClient, SquareEnvironment } from "square";
+import type { Square } from "square";
+import { squareClient } from '@/lib/services/squareClient';
+
 import { COMING_SOON_CATEGORY_NAMES, HIDDEN_CATEGORY_IDS } from "@/lib/config/storeConfig";
 
-const client = new SquareClient({
-    token: process.env.SQUARE_ACCESS_TOKEN!,
-    environment:
-        process.env.SQUARE_ENVIRONMENT === "production"
-            ? SquareEnvironment.Production
-            : SquareEnvironment.Sandbox,
-});
+const client = squareClient;
+
 
 const COMING_SOON_CACHE_MS = 60 * 1000;
 let comingSoonCache: { ids: Set<string>; fetchedAt: number } | null = null;

@@ -1,6 +1,7 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import type { FormEvent} from 'react';
+import { useState } from 'react';
 
 interface ProductWaitlistFormProps {
     productId: string;
@@ -37,8 +38,8 @@ export default function ProductWaitlistForm({ productId, variationId, stacked = 
     if (status === 'done') {
         return (
             <div className="rounded-xl border border-accent-soft bg-accent/10 p-4 text-gray-800">
-                <p className="font-medium">You're on the waitlist!</p>
-                <p className="text-sm text-gray-600 mt-1">We'll email you as soon as it's available.</p>
+                <p className="font-medium">You&apos;re on the waitlist!</p>
+                <p className="text-sm text-gray-600 mt-1">We&apos;ll email you as soon as it&apos;s available.</p>
             </div>
         );
     }
@@ -46,7 +47,7 @@ export default function ProductWaitlistForm({ productId, variationId, stacked = 
     return (
         <form onSubmit={handleSubmit} className="space-y-3">
             <p className="text-gray-700">
-                <span className="font-medium">Coming soon.</span> Join the waitlist and we'll email you when it's available.
+                <span className="font-medium">Coming soon.</span> Join the waitlist and we&apos;ll email you when it&apos;s available.
             </p>
             <div className={`flex flex-col gap-3 ${stacked ? '' : 'sm:flex-row'}`}>
                 <input
@@ -76,7 +77,7 @@ export default function ProductWaitlistForm({ productId, variationId, stacked = 
                 {status === 'submitting' ? 'Joining...' : 'Join the Waitlist'}
             </button>
             {error && <p className="text-sm text-red-600">{error}</p>}
-            <p className="text-xs text-gray-500">We'll only use your email to let you know about this product.</p>
+            <p className="text-xs text-gray-500">We&apos;ll only use your email to let you know about this product.</p>
         </form>
     );
 }

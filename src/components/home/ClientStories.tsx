@@ -46,7 +46,7 @@ export function ClientStories() {
                 />
               </div>
               <blockquote className="text-lg font-medium mb-4">
-                "{story.quote}"
+                &quot;{story.quote}&quot;
               </blockquote>
               <p className="text-text/80">{story.title}</p>
               <p className="mt-2 font-semibold">{story.name}</p>
