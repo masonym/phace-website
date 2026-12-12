@@ -26,8 +26,8 @@ Built on Next.js App Router with server-rendered pages, fast route transitions, 
 
 - **Frontend**: Next.js (App Router), TypeScript, Tailwind CSS  
 - **Backend**: Square Appointments + Web Payments APIs  
-- **Deployment**: Vercel  
-- **Infra/Integration**: Square API, Vercel Edge Functions
+- **Deployment**: Cloudflare Workers via OpenNext (`npm run cf:deploy`)  
+- **Infra/Integration**: Square API, AWS (DynamoDB, Cognito, S3, SES), Cloudflare DNS + R2
 
 ## Key Engineering Challenges
 

@@ -14,7 +14,10 @@
     "create-admin": "ts-node scripts/create-admin.ts",
     "create-products-table": "ts-node scripts/create-products-table.ts",
     "create-sample-products": "ts-node scripts/create-sample-products.ts",
-    "update-cognito-client": "ts-node scripts/update-cognito-client-sdk.ts"
+    "update-cognito-client": "ts-node scripts/update-cognito-client-sdk.ts",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.699.0",
@@ -87,6 +90,7 @@
   "devDependencies": {
     "@aws-sdk/client-dynamodb": "^3.699.0",
     "@aws-sdk/lib-dynamodb": "^3.699.0",
+    "@opennextjs/cloudflare": "^1.15.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
     "@types/dotenv": "^8.2.3",
@@ -103,6 +107,7 @@
     "jsonwebtoken": "^9.0.2",
     "react-hot-toast": "^2.6.0",
     "ts-node": "^10.9.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "wrangler": "^4.173.1"
   }
 }

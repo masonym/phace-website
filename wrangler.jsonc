@@ -1,0 +1,34 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": "worker.js",
+	"name": "phace-website",
+	"compatibility_date": "2025-12-01",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference used by the cache; must match "name" above
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "phace-website"
+		}
+	],
+	"r2_buckets": [
+		{
+			// Page cache for `export const revalidate` pages (sitemap, products, phace-collection)
+			"binding": "NEXT_INC_CACHE_R2_BUCKET",
+			"bucket_name": "phace-website-cache"
+		}
+	],
+	"routes": [
+		{ "pattern": "www.phace.ca", "custom_domain": true },
+		{ "pattern": "phace.ca", "custom_domain": true }
+	],
+	"workers_dev": true,
+	"preview_urls": false,
+	"observability": {
+		"enabled": true
+	}
+}

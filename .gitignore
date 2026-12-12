@@ -34,3 +34,8 @@ next-env.d.ts
 
 square-sdk-v41-reference.md
 .windsurfrules
+
+# Cloudflare / OpenNext
+.open-next
+.wrangler
+.dev.vars*
