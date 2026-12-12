@@ -1,0 +1,63 @@
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# One production deploy at a time; a newer push waits rather than cancelling one mid-upload
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The build prerenders pages from live Square and AWS data, so it needs the same
+      # variables the Worker gets at runtime. NEXT_PUBLIC_* values are inlined into the
+      # browser bundle; the rest stay server-side and are not written into the output.
+      - name: Build
+        run: npx opennextjs-cloudflare build
+        env:
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_SQUARE_APPLICATION_ID: ${{ vars.NEXT_PUBLIC_SQUARE_APPLICATION_ID }}
+          NEXT_PUBLIC_SQUARE_LOCATION_ID: ${{ vars.NEXT_PUBLIC_SQUARE_LOCATION_ID }}
+          NEXT_PUBLIC_COGNITO_USER_POOL_ID: ${{ vars.NEXT_PUBLIC_COGNITO_USER_POOL_ID }}
+          NEXT_PUBLIC_COGNITO_CLIENT_ID: ${{ vars.NEXT_PUBLIC_COGNITO_CLIENT_ID }}
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ vars.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY }}
+          NEXT_PUBLIC_WAITLIST_URL: ${{ vars.NEXT_PUBLIC_WAITLIST_URL }}
+          NEXT_PUBLIC_B2G1_PROMO_CATEGORY_ID: ${{ vars.NEXT_PUBLIC_B2G1_PROMO_CATEGORY_ID }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          APPOINTMENTS_TABLE: ${{ secrets.APPOINTMENTS_TABLE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          CLIENTS_TABLE: ${{ secrets.CLIENTS_TABLE }}
+          FORMS_TABLE: ${{ secrets.FORMS_TABLE }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          S3_BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+          SERVICES_TABLE: ${{ secrets.SERVICES_TABLE }}
+          SES_SENDER_EMAIL: ${{ secrets.SES_SENDER_EMAIL }}
+          SQUARE_ACCESS_TOKEN: ${{ secrets.SQUARE_ACCESS_TOKEN }}
+          SQUARE_ADDON_CATEGORY_ID: ${{ secrets.SQUARE_ADDON_CATEGORY_ID }}
+          SQUARE_ENVIRONMENT: ${{ secrets.SQUARE_ENVIRONMENT }}
+          STAFF_TABLE: ${{ secrets.STAFF_TABLE }}
+          WAITLIST_TABLE: ${{ secrets.WAITLIST_TABLE }}
+
+      # Runtime secrets live on the Worker itself (wrangler secret put), not here
+      - name: Deploy
+        run: npx opennextjs-cloudflare deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
