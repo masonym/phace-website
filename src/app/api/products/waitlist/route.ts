@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
+import { EmailService } from '@/lib/services/emailService';
 import { ProductService } from '@/lib/services/productService';
 import { ProductWaitlistService } from '@/lib/services/productWaitlistService';
 import { escapeHtml } from '@/lib/utils/escapeHtml';
@@ -59,19 +59,7 @@ export async function POST(request: Request) {
         const who = cleanName ? `${cleanName} <${cleanEmail}>` : cleanEmail;
 
         try {
-            const transporter = nodemailer.createTransport({
-                host: process.env.SMTP_HOST,
-                port: Number(process.env.SMTP_PORT),
-                secure: true,
-                auth: {
-                    user: process.env.SMTP_USER,
-                    pass: process.env.SMTP_PASSWORD,
-                },
-            });
-
-            await transporter.sendMail({
-                from: process.env.SMTP_FROM,
-                to: 'hello@phace.ca',
+            await EmailService.sendClinicNotification({
                 replyTo: cleanEmail,
                 subject: `Waitlist signup: ${productLabel}`,
                 text: `${who} joined the waitlist for ${productLabel}.\n\nSee everyone on the list under Admin > Product Waitlist.`,

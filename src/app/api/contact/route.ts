@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import nodemailer from 'nodemailer'
+import { EmailService } from '@/lib/services/emailService'
 import { escapeHtml } from '@/lib/utils/escapeHtml'
 
 export async function POST(request: Request) {
@@ -10,19 +10,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Name, email and message are required' }, { status: 400 })
     }
 
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT),
-      secure: true,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    })
-
-    const mailOptions = {
-      from: process.env.SMTP_FROM,
-      to: 'hello@phace.ca',
+    await EmailService.sendClinicNotification({
       replyTo: email,
       subject: `New Contact Form Submission from ${name}`,
       text: `
@@ -42,9 +30,7 @@ ${message}
 <p><strong>Message:</strong></p>
 <p>${escapeHtml(message).replace(/\n/g, '<br/>')}</p>
       `,
-    }
-
-    await transporter.sendMail(mailOptions)
+    })
 
     return NextResponse.json({ success: true })
   } catch (error) {

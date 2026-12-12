@@ -316,6 +316,35 @@ ${rows}
         return await sesClient.send(command);
     }
 
+    /** Plain internal notification to the clinic inbox, e.g. contact form or signup alerts */
+    static async sendClinicNotification(data: { subject: string; text: string; html: string; replyTo?: string }) {
+        const command = new SendEmailCommand({
+            Source: process.env.SES_SENDER_EMAIL,
+            Destination: {
+                ToAddresses: [CLINIC.email],
+            },
+            ReplyToAddresses: data.replyTo ? [data.replyTo] : undefined,
+            Message: {
+                Subject: {
+                    Data: data.subject,
+                    Charset: 'UTF-8',
+                },
+                Body: {
+                    Text: {
+                        Data: data.text,
+                        Charset: 'UTF-8',
+                    },
+                    Html: {
+                        Data: data.html,
+                        Charset: 'UTF-8',
+                    },
+                },
+            },
+        });
+
+        return await sesClient.send(command);
+    }
+
     static async sendOrderStatusUpdate(data: OrderStatusEmailData) {
         const firstName = escapeHtml(data.customerName.split(' ')[0] || 'there');
         const itemList = data.items.map(item => `

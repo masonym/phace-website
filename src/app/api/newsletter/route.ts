@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import nodemailer from 'nodemailer'
+import { EmailService } from '@/lib/services/emailService'
 import { escapeHtml } from '@/lib/utils/escapeHtml'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -17,19 +17,7 @@ export async function POST(request: Request) {
     }
 
     const cleanEmail = email.trim()
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT),
-      secure: true,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    })
-
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM,
-      to: 'hello@phace.ca',
+    await EmailService.sendClinicNotification({
       replyTo: cleanEmail,
       subject: `Newsletter signup: ${cleanEmail}`,
       text: `${cleanEmail} signed up for the newsletter on the website and agreed to receive emails (${new Date().toISOString()}).`,
