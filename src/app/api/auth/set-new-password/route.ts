@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthService } from '@/lib/services/authService';
+import { authErrorResponse } from '@/lib/auth/authErrors';
 
 export async function POST(request: Request) {
     try {
@@ -25,9 +26,6 @@ export async function POST(request: Request) {
         });
     } catch (error: any) {
         console.error('Set new password error:', error);
-        return NextResponse.json(
-            { error: error.message || 'Failed to set new password' },
-            { status: 500 }
-        );
+        return authErrorResponse(error, 'Failed to set new password');
     }
 }

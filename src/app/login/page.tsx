@@ -43,6 +43,8 @@ export default function Login() {
       router.push('/profile');
     } catch (err: any) {
       console.error('Login error:', err);
+      // The server answers with the email as the account stores it
+      if (err.email) setEmail(err.email);
       if (err.needsConfirmation) {
         setStep('verify');
         showToast({
@@ -62,9 +64,10 @@ export default function Login() {
         });
       } else {
         showToast({
-          title: 'Error',
+          title: "Couldn't sign in",
           description: err.message || 'Failed to log in',
           status: 'error',
+          duration: 10000,
         });
       }
     } finally {
@@ -174,6 +177,7 @@ export default function Login() {
                 >
                   create a new account
                 </button>
+                <span className="block mt-1">You don&apos;t need an account to book an appointment.</span>
               </>
             ) : STEP_INSTRUCTIONS[step]}
           </p>

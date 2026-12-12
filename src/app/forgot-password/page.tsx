@@ -30,8 +30,9 @@ export default function ForgotPassword() {
       }
 
       showToast({
-        title: 'Password Reset Code Sent',
-        description: 'Please check your email for the password reset code. Note: The email may be labeled as a verification code.',
+        title: 'Check your email',
+        description: "If this email has an account, we've sent a reset code (it may be labelled as a verification code). " +
+          "It can take a few minutes, so check your spam folder too. Nothing arriving? Make sure it's the email you signed up with.",
         status: 'success',
         duration: 10000,
       });
@@ -58,7 +59,7 @@ export default function ForgotPassword() {
             Reset your password
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Enter your email address and we&apos;ll send you a code to reset your password
+            Enter the email you signed up with and we&apos;ll send you a code to reset your password
           </p>
         </div>
 

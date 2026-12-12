@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthService } from '@/lib/services/authService';
+import { authErrorResponse } from '@/lib/auth/authErrors';
 
 export async function POST(request: Request) {
     try {
@@ -28,9 +29,9 @@ export async function POST(request: Request) {
             // Check if the error is due to unconfirmed user
             if (error.name === 'UserNotConfirmedException') {
                 return NextResponse.json(
-                    { 
+                    {
                         needsConfirmation: true,
-                        email,
+                        email: error.username ?? email,
                         message: 'Please verify your email before logging in'
                     },
                     { status: 401 }
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
                 return NextResponse.json(
                     {
                         needsNewPassword: true,
-                        email,
+                        email: error.username ?? email,
                         session: error.session,
                         message: error.message
                     },
@@ -54,9 +55,6 @@ export async function POST(request: Request) {
         }
     } catch (error: any) {
         console.error('Signin error:', error);
-        return NextResponse.json(
-            { error: error.message || 'Failed to sign in' },
-            { status: 500 }
-        );
+        return authErrorResponse(error, 'Failed to sign in');
     }
 }

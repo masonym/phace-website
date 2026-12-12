@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { AuthService } from '@/lib/services/authService';
+import { authErrorResponse } from '@/lib/auth/authErrors';
 
 export async function POST(request: Request) {
     try {
@@ -19,9 +20,6 @@ export async function POST(request: Request) {
         });
     } catch (error: any) {
         console.error('Signup error:', error);
-        return NextResponse.json(
-            { error: error.message || 'Failed to register user' },
-            { status: 500 }
-        );
+        return authErrorResponse(error, 'Failed to register user');
     }
 }
